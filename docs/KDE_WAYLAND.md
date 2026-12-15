@@ -80,7 +80,7 @@ desktop entry and application identity.
 
 ## OS pointer settings versus mouse firmware
 
-The Performance page separates two layers:
+The Performance page separates two levels:
 
 - **Mouse firmware**: polling-rate, debounce/sensor values, DPI and lighting.
   The official-driver captures provide partial command evidence but not a
@@ -131,4 +131,4 @@ token.
   normal UI. The handshake does not send the 0x03 token echo, a 0x12 block or
   the 0x08 commit. Neither diagnostic is a configuration read-back.
 - The app never writes at startup, on scanning, on verification, on browsing,
-  on selecting a profile or on switching a layer.
+  on selecting a profile or a button.

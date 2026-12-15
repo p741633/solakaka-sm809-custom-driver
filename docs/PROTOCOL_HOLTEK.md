@@ -154,14 +154,17 @@ Captured order (capture 01 frame numbers):
 89       0x08 aa cc ee            (commit)
 ```
 
-The application's `WriteLayer` performs:
+The application's low-level `WriteLayer` performs the active block sequence:
 
 ```text
 0x83 read request -> GET_REPORT -> verify the 0x83 plaintext with the target key
 0x03 echo of the six token bytes
-0x12 <layer> 0x40 -> two 32-byte output transfers with the 64-byte table
+0x12 <block> 0x40 -> two 32-byte output transfers with the 64-byte table
 0x08 aa cc ee commit
 ```
+
+The protocol functions still take a block index because the vendor writes
+indices 1–4; the application itself always uses block 1 (`ActiveButtonBlock`).
 
 It does not send `0x02`, `0x01`, `0x0b`, `0x0c`, `0x0d`, `0x10`, `0x11` or
 the other `0x12` blocks. The unknown commands were not added speculatively.
@@ -174,11 +177,12 @@ There is no automatic retry after a partial sequence.
 - Four 64-byte blocks are written by the vendor driver with `0x12` indices
   1–4. Each is 16 entries of 4 bytes.
 - Per-button captures edit only block 1. Blocks 2–4 are unchanged in all
-  available captures. The application exposes "Layer 1" as block 1 and
-  "Layer 2" as block 2; the block 2/3/4 roles are not fully established by
-  the target captures. This is documented in `docs/PROTOCOL_CAPTURES.md`.
-- Each layer is written as a complete 64-byte table. The protocol reference
-  offers no per-entry write.
+  available captures. Their roles are not fully established by the target
+  captures. This is documented in `docs/PROTOCOL_CAPTURES.md`.
+- The application no longer exposes a Layer 1/Layer 2 selector. It stores one
+  active button table for block 1, matching the only block the official driver
+  edits for button reassignment. Each write is still a complete 64-byte table;
+  the protocol offers no per-entry write.
 
 ### 5.2 Physical button → slot mapping (capture-derived)
 
@@ -197,14 +201,48 @@ slot 8  = button 3              slot 16 = button 11
 
 Buttons 1–3, 5–8, 10–16 are supported by direct write differences in their
 own captures. Buttons 4 and 9 are supported by the capture labels and the
-untouched layer-3 table; see `docs/PROTOCOL_CAPTURES.md` §5.3.
+untouched block-3 table; see `docs/PROTOCOL_CAPTURES.md` §5.3.
 
 ### 5.3 Defaults
 
-The application's `ReferenceDefaultLayer` tables are the **Argus reference**
-defaults. They are not a read-back of this mouse and not the SM809 Wired
-factory layout (the target's captured tables differ). The UI labels them
-"reference defaults" and the mouse cannot be read back to check them.
+The application's `DefaultButtonTable` is the **captured SM809 Wired factory
+table** from capture 19 (reset profile), confirmed by captures 01/03 and the
+untouched block-3 table. The mouse cannot be read back, so it is explicitly an
+application-side default, not device state. Buttons 12 (Left Click) and 13
+(Right Click) are fixed in validation; no profile, import, reset or GUI
+operation may reassign them.
+
+Earlier builds stored the **Argus reference** defaults instead. Those tables
+are not this mouse's factory layout. Profiles from that build are migrated on
+load: an untouched legacy default is replaced by the captured SM809 table,
+while user-modified tables are preserved and the two locked click slots are
+repaired locally.
+
+The verified factory mapping for the 16 physical buttons is:
+
+| Button | Default function | Block-1 code |
+|---|---|---|
+| 1 | Show Desktop | `00 08 07 00` |
+| 2 | Button 2 | `00 00 1f 00` |
+| 3 | Button 3 | `00 00 20 00` |
+| 4 | Forward | `01 00 f4 00` |
+| 5 | Button 5 | `00 00 22 00` |
+| 6 | Button 6 | `00 00 23 00` |
+| 7 | Button 7 | `00 00 24 00` |
+| 8 | Button 8 | `00 00 25 00` |
+| 9 | Backward | `01 00 f3 00` |
+| 10 | Fire Click | `0a f0 02 00` |
+| 11 | My Computer | `03 00 94 01` |
+| 12 | Left Click (locked) | `01 00 f0 00` |
+| 13 | Right Click (locked) | `01 00 f1 00` |
+| 14 | Middle Button | `01 00 f2 00` |
+| 15 | DPI + | `07 00 01 00` |
+| 16 | DPI − | `07 00 02 00` |
+
+Buttons 12 and 13 are enforced in `holtek.ValidateForWrite`, so profile save,
+import, reset, the HTTP API and the GUI cannot replace them. The `Button N`
+defaults for 2/3/5/6/7/8 are the captured keyboard-usage entries the official
+driver labels that way.
 
 ### 5.4 Button function encodings
 
@@ -216,8 +254,8 @@ frame references in `docs/PROTOCOL_CAPTURES.md` §5.4):
 | Mouse | `01 00 f0 00` | Left click (present in the captured table) |
 | Mouse | `01 00 f1 00` | Right click (present in the captured table) |
 | Mouse | `01 00 f2 00` | Middle click (button 14 capture) |
-| Mouse | `01 00 f4 00` | Forward (button 4 label + untouched layer table) |
-| Mouse | `01 00 f3 00` | Back (button 9 label + untouched layer table) |
+| Mouse | `01 00 f4 00` | Forward (button 4 label + untouched block table) |
+| Mouse | `01 00 f3 00` | Backward (button 9 label + untouched block table) |
 | Keyboard | `00 01 06 00` | Ctrl+C (copy) |
 | Keyboard | `00 01 19 00` | Ctrl+V (paste) |
 | Keyboard | `00 01 04 00` | Ctrl+A (select all) |
@@ -242,8 +280,8 @@ is marked as such in the UI tooltips and diagnostics. In particular, the
 Argus and target firmware disagree on the f3/f4 forward/back labels; this
 application follows the target capture labels.
 
-Unknown entries in a profile (such as `0c 00 00 00` in the Argus layer-2
-defaults) are preserved, not interpreted.
+Unknown entries in a profile (for example `0c 00 00 00`, preserved from the
+former Argus layer-2 defaults) are preserved, not interpreted.
 
 ## 6. Other configuration commands (partial evidence only)
 
@@ -331,8 +369,8 @@ application therefore:
   performance settings do not alter the USB configuration payload; key
   response and lift-off/distance remain unknown as firmware values.
 - The meaning of the eight-byte `0x11` DPI table and the two colour tables.
-- The physical button-to-slot mapping for the layers beyond the active block 1
-  (the mapping itself is derived from the active layer's captures).
+- The physical button-to-slot mapping for the blocks beyond the active block 1
+  (the mapping itself is derived from the active block's captures).
 
 See `docs/PROTOCOL_CAPTURES.md` for the full capture evidence, confidence
 levels and the additional captures needed to close each gap.

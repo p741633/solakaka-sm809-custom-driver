@@ -36,7 +36,13 @@ const (
 	TableSize  = 64
 	EntrySize  = 4
 	NumEntries = 16
-	NumLayers  = 2
+	// ActiveButtonBlock is the 0x12 block index the vendor driver edits when
+	// a button is reassigned. The application writes this block only.
+	ActiveButtonBlock = 1
+	// NumLayers is the legacy two-block limit of the low-level writer. The
+	// application no longer exposes layer selection and edits only the
+	// active block.
+	NumLayers = 2
 
 	// Control transfer timeout used by the reference implementation.
 	TransferTimeoutMillis = 2000

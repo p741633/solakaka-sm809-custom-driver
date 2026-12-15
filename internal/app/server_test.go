@@ -140,7 +140,7 @@ func TestApplyRequiresExplicitAcknowledgement(t *testing.T) {
 	mock := &device.MockBackend{}
 	env := newAppTestEnv(t, mock, mock)
 	profile := env.st.Snapshot().Profiles[0]
-	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "layer": 1, "acknowledge": false})
+	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "acknowledge": false})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -157,7 +157,7 @@ func TestMockApplyIsClearlySimulatedAndRecorded(t *testing.T) {
 	mock := &device.MockBackend{}
 	env := newAppTestEnv(t, mock, mock)
 	profile := env.st.Snapshot().Profiles[0]
-	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "layer": 1, "acknowledge": true})
+	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "acknowledge": true})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -183,35 +183,30 @@ func TestMockApplyIsClearlySimulatedAndRecorded(t *testing.T) {
 		t.Fatalf("journal record = %+v", record)
 	}
 	state := decode[StateView](t, env.get("state"))
-	if len(state.Layers) != 2 || !state.Layers[0].HasRecord || !state.Layers[0].Matches {
-		t.Fatalf("state layers after mock write = %+v", state.Layers)
+	if !state.ButtonTable.HasRecord || !state.ButtonTable.Matches {
+		t.Fatalf("button table state after mock write = %+v", state.ButtonTable)
 	}
-	if len(state.Layers[0].ChangedSlots) != 0 {
-		t.Fatalf("unchanged layer reports changed slots: %v", state.Layers[0].ChangedSlots)
+	if len(state.ButtonTable.ChangedSlots) != 0 {
+		t.Fatalf("unchanged table reports changed slots: %v", state.ButtonTable.ChangedSlots)
 	}
 }
 
-func TestApplyRequiresActiveProfileAndValidLayer(t *testing.T) {
+func TestApplyRequiresActiveProfile(t *testing.T) {
 	mock := &device.MockBackend{}
 	env := newAppTestEnv(t, mock, mock)
 	created, err := env.st.Create("Second")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := env.post("profile/apply", map[string]any{"id": created.ID, "layer": 1, "acknowledge": true})
+	rec := env.post("profile/apply", map[string]any{"id": created.ID, "acknowledge": true})
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("inactive profile apply status = %d: %s", rec.Code, rec.Body.String())
 	}
 	if got := decode[errorResponse](t, rec); got.Code != "not-active-profile" {
 		t.Fatalf("error code = %q", got.Code)
 	}
-	active := env.st.Snapshot().Settings.ActiveProfile
-	rec = env.post("profile/apply", map[string]any{"id": active, "layer": 9, "acknowledge": true})
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("invalid layer status = %d", rec.Code)
-	}
 	if len(mock.Writes) != 0 {
-		t.Fatal("invalid apply reached the backend")
+		t.Fatal("inactive profile reached the backend")
 	}
 }
 
@@ -259,7 +254,7 @@ func TestWriteFailureDuringTransferIsReportedAsUnknownState(t *testing.T) {
 	backend := &failingBackend{err: &holtek.StepError{Step: "button-table commit", Err: errors.New("usb timeout")}}
 	env := newAppTestEnv(t, backend, nil)
 	profile := env.st.Snapshot().Profiles[0]
-	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "layer": 1, "acknowledge": true})
+	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "acknowledge": true})
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -314,17 +309,17 @@ func TestProfileLifecycleThroughAPI(t *testing.T) {
 	if got := env.st.Snapshot().Settings.ActiveProfile; got != created.ID {
 		t.Fatalf("active profile = %q", got)
 	}
-	created.Layers[0][0] = holtek.Forward
+	created.Buttons[4] = holtek.Forward
 	rec = env.post("profile/save", map[string]any{"profile": created})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("save status = %d: %s", rec.Code, rec.Body.String())
 	}
 	saved, _ := env.st.Profile(created.ID)
-	if saved.Layers[0][0] != holtek.Forward {
+	if saved.Buttons[4] != holtek.Forward {
 		t.Fatal("profile edit was not saved through the API")
 	}
 	// An unsafe edit is rejected before it can be stored or written.
-	saved.Layers[0] = holtek.Table{}
+	saved.Buttons = holtek.Table{}
 	rec = env.post("profile/save", map[string]any{"profile": saved})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("unsafe save status = %d", rec.Code)
@@ -507,5 +502,47 @@ func TestMacroFeatureIsNotExposed(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(diag.Body.String()), "macro") {
 		t.Fatalf("diagnostics still exposes macro data: %s", diag.Body.String())
+	}
+}
+
+func TestAllViewExposesFactoryButtonDefaultsAndLocks(t *testing.T) {
+	mock := &device.MockBackend{}
+	env := newAppTestEnv(t, mock, mock)
+	all := decode[AllView](t, env.get("all"))
+	if want := holtek.DefaultButtonTable(); !all.DefaultButtons.Equal(want) {
+		t.Fatal("all view does not expose the captured SM809 button defaults")
+	}
+	if len(all.Profiles) != 1 || !all.Profiles[0].Buttons.Equal(holtek.DefaultButtonTable()) {
+		t.Fatal("initial profile does not use the captured SM809 button defaults")
+	}
+	locked := map[int]string{}
+	for _, pb := range all.PhysicalButtons {
+		if pb.Locked {
+			locked[pb.Number] = pb.LockedTo
+		}
+	}
+	if len(locked) != 2 || locked[12] != "Left Click" || locked[13] != "Right Click" {
+		t.Fatalf("locked physical buttons = %+v", locked)
+	}
+}
+
+func TestProfileSaveRejectsProtectedButtonChanges(t *testing.T) {
+	mock := &device.MockBackend{}
+	env := newAppTestEnv(t, mock, mock)
+	p := env.st.Snapshot().Profiles[0]
+	slot, err := holtek.SlotForPhysicalButton(holtek.ProtectedRightButton)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Buttons[slot-1] = holtek.Back
+	rec := env.post("profile/save", map[string]any{"profile": p})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("protected edit status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if got := decode[errorResponse](t, rec); got.Code != "unsafe-table" {
+		t.Fatalf("error code = %q", got.Code)
+	}
+	if !env.st.Snapshot().Profiles[0].Buttons.Equal(holtek.DefaultButtonTable()) {
+		t.Fatal("rejected API edit changed the stored table")
 	}
 }

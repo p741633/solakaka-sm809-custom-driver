@@ -48,39 +48,40 @@ const KEY_GROUPS = () => [
   [L('F-клавиши', 'Function keys'), [58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]],
   [L('Цифровой блок', 'Numpad'), [83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99]],
 ];
-// Button function catalog (codes from the vendor web driver). Names: [ru, en].
-const CATALOG = [
-  { id: 'mouse', name: ['Мышь', 'Mouse'], items: [
-    [['Левая кнопка', 'Left click'], 16, 1, 0], [['Правая кнопка', 'Right click'], 16, 2, 0], [['Средняя кнопка', 'Middle click'], 16, 4, 0],
-    [['Вперёд', 'Forward'], 16, 16, 0], [['Назад', 'Back'], 16, 8, 0],
-  ] },
-  { id: 'key', name: ['Клавиатура', 'Keyboard'], items: [] }, // combo editor
-  { id: 'edit', kind: 'key', name: ['Правка', 'Editing'], items: [
-    [['Копировать (Ctrl+C)', 'Copy (Ctrl+C)'], 112, 1, 6], [['Вставить (Ctrl+V)', 'Paste (Ctrl+V)'], 112, 1, 25], [['Вырезать (Ctrl+X)', 'Cut (Ctrl+X)'], 112, 1, 27],
-    [['Выделить всё (Ctrl+A)', 'Select all (Ctrl+A)'], 112, 1, 4], [['Создать (Ctrl+N)', 'New (Ctrl+N)'], 112, 1, 17], [['Сохранить (Ctrl+S)', 'Save (Ctrl+S)'], 112, 1, 22],
-    [['Печать (Ctrl+P)', 'Print (Ctrl+P)'], 112, 1, 19], [['Проводник (Win+E)', 'Explorer (Win+E)'], 112, 8, 8], [['Отменить (Ctrl+Z)', 'Undo (Ctrl+Z)'], 112, 1, 29],
-    [['Рабочий стол (Win+D)', 'Show desktop (Win+D)'], 112, 8, 7],
-  ] },
-  { id: 'media', name: ['Мультимедиа', 'Media'], items: [
-    [['Проигрыватель', 'Media player'], 128, 131, 1], [['Предыдущий трек', 'Previous track'], 128, 182, 0], [['Следующий трек', 'Next track'], 128, 181, 0],
-    [['Стоп', 'Stop'], 128, 183, 0], [['Пуск / пауза', 'Play / pause'], 128, 205, 0], [['Без звука', 'Mute'], 128, 226, 0],
-    [['Громкость +', 'Volume +'], 128, 233, 0], [['Громкость −', 'Volume −'], 128, 234, 0], [['Почта', 'Mail'], 128, 138, 1],
-    [['Калькулятор', 'Calculator'], 128, 146, 1], [['Мой компьютер', 'This PC'], 128, 148, 1],
-  ] },
-  { id: 'dpi', name: ['DPI', 'DPI'], items: [
-    [['DPI +', 'DPI +'], 64, 2, 0], [['DPI −', 'DPI −'], 64, 3, 0], [['DPI по кругу', 'DPI cycle'], 64, 1, 0],
-  ] },
-  { id: 'dpilock', name: ['Фиксация DPI', 'DPI lock'], items: Array.from({ length: 11 }, (_, i) => [[`DPI-фикс ${200 + i * 100}`, `DPI lock ${200 + i * 100}`], 80, i + 1, 0]) },
-  { id: 'fire', name: ['Огонь', 'Rapid fire'], items: [[['Тройной выстрел', 'Triple shot'], 48, 50, 3]] },
-  { id: 'special', name: ['Особые', 'Special'], items: [[['Отключить кнопку', 'Disable button'], 96, 0, 0], [['Вкл/выкл подсветку', 'Lighting on/off'], 96, 4, 0]] },
-];
-const nm = pair => L(pair[0], pair[1]);
+// Physical SM809 mouse photograph embedded with the UI. Keep this local asset
+// instead of loading the product image from the network at runtime.
+const SM809_MOUSE_PHOTO = 'assets/sm809-mouse.jpg';
 
-const BUTTON_POS = [
-  [120, 152], [117, 201], [137, 185], [153, 171], [127, 242], [147, 227], [143, 292], [160, 268],
-  [167, 231], [163, 56], [173, 95], [196, 41], [258, 33], [246, 76], [262, 165], [266, 203],
-];
-const LOCKED_BUTTON = 11; // index of the physical left button (12)
+// Physical button number -> marker position in percent of the original
+// 1600x1600 photograph (x across, y down). Buttons 1-9 are the thumb-panel
+// buttons, 10-11 are the two buttons above that panel, 12 is Left Click,
+// 13 is Right Click, 14 is the scroll wheel/middle button, and 15/16 are
+// DPI+ / DPI-.
+//
+// The positions were transcribed from the official SM809 web driver's
+// numbered mouse diagram (images/V1000_SM809/mouse_nr.png), then registered
+// onto this photograph so the markers sit on the actual button surfaces.
+// This table contains physical positions only: the physical-button number ->
+// protocol-slot mapping comes from the server's capture-derived
+// physicalButtons list and is never inferred from list order.
+const SM809_MOUSE_BUTTONS = {
+  1: { x: 34.59, y: 45.52 },
+  2: { x: 34.25, y: 56.05 },
+  3: { x: 38.40, y: 52.52 },
+  4: { x: 42.36, y: 49.66 },
+  5: { x: 36.55, y: 65.55 },
+  6: { x: 40.46, y: 61.62 },
+  7: { x: 39.77, y: 75.79 },
+  8: { x: 43.48, y: 70.71 },
+  9: { x: 44.99, y: 62.98 },
+  10: { x: 44.49, y: 24.54 },
+  11: { x: 46.60, y: 32.78 },
+  12: { x: 51.43, y: 21.30 },
+  13: { x: 64.80, y: 19.59 },
+  14: { x: 62.53, y: 29.18 },
+  15: { x: 65.76, y: 48.13 },
+  16: { x: 66.66, y: 56.25 },
+};
 
 const LIGHT_MODES = [
   ['Выключено', 'Off'], ['Мерцание звёзд', 'Twinkling stars'], ['Цветной поток', 'Colorful streaming'],

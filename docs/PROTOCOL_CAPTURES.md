@@ -188,8 +188,8 @@ The mapping is derived from the captured per-button changes. Slot numbers are
 
 | Physical button | Block-1 slot | Capture | Change observed |
 |---|---:|---|---|
-| 12 | 1 | (not edited in captures) | left click, present in the untouched layer-3 table |
-| 13 | 2 | (not edited) | right click, present in layer 3 |
+| 12 | 1 | (not edited in captures) | left click, present in the untouched block-3 table |
+| 13 | 2 | (not edited) | right click, present in block 3 |
 | 14 | 3 | 14 | middle click → mute |
 | 15 | 4 | 15 | DPI+ → DPI− |
 | 16 | 5 | 16 | DPI− → DPI+ |
@@ -207,14 +207,14 @@ The mapping is derived from the captured per-button changes. Slot numbers are
 
 Confidence: the mappings for buttons 1–3, 5–8 and 10–16 are supported by a
 direct write difference in their own capture. Buttons 4 and 9 are supported by
-the capture labels and by the untouched layer-3 table, which has `01 00 f4`
+the capture labels and by the untouched block-3 table, which has `01 00 f4`
 in slot 9 and `01 00 f3` in slot 12. The `04-button4` capture itself already
 contains copy in slot 9, so its diff from capture 03 is slot 12; the label and
-layer-3 table are what associate button 4 with slot 9 and button 9 with slot
+block-3 table are what associate button 4 with slot 9 and button 9 with slot
 12. The application marks this mapping as capture-derived, not as a
 manufacturer-published table.
 
-The untouched layer-3 table also gives the evidence for the forward/back
+The untouched block-3 table also gives the evidence for the forward/back
 codes: the driver labels physical button 4 "forward" and its untouched slot 9
 contains `01 00 f4`; it labels button 9 "backward" and its untouched slot 12
 contains `01 00 f3`. This is the reverse of the Argus reference's f3/f4
@@ -354,9 +354,10 @@ would be required:
    with the exact 0x01 argument and the current-rate read path if one exists.
 4. **Performance**: labelled captures for any sensor, lift-off, debounce or
    power settings that the vendor driver actually writes.
-5. **Button layers**: edits in table blocks 2–4, to establish which block is
-   which user layer and to verify that a single-block write preserves the
-   others.
+5. **Button table blocks**: edits in table blocks 2–4, to establish their
+   roles and to verify that a single-block write preserves the others. The
+   application intentionally writes only block 1, matching the only block the
+   vendor driver edits on button reassignment.
 6. **Read-back**: any tool or protocol capture that returns the current table
    or setting values. A 0x83 token is not a read-back.
 7. **Minimal write acceptance**: a capture in which the vendor driver (or a

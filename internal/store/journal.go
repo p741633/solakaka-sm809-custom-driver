@@ -17,14 +17,17 @@ const JournalSchemaVersion = 1
 // WriteRecord is this application's own record of a completed transfer. It is
 // not a device read-back and must never be presented as verified device state.
 type WriteRecord struct {
-	DeviceID    string       `json:"deviceId"`
-	ProfileID   string       `json:"profileId"`
-	ProfileName string       `json:"profileName"`
-	Layer       int          `json:"layer"`
-	Table       holtek.Table `json:"table"`
-	Digest      string       `json:"digest"`
-	RecordedAt  time.Time    `json:"recordedAt"`
-	Outcome     string       `json:"outcome"`
+	DeviceID    string `json:"deviceId"`
+	ProfileID   string `json:"profileId"`
+	ProfileName string `json:"profileName"`
+	// Layer is a legacy protocol-block field from the former layered
+	// profile format. The app no longer selects layers and always writes the
+	// active block. It is omitted for new records and ignored on lookup.
+	Layer      int          `json:"layer,omitempty"`
+	Table      holtek.Table `json:"table"`
+	Digest     string       `json:"digest"`
+	RecordedAt time.Time    `json:"recordedAt"`
+	Outcome    string       `json:"outcome"`
 }
 
 // OutcomeTransferComplete is the only success outcome this app records. The
@@ -69,10 +72,14 @@ func OpenJournal(path string) (*Journal, error) {
 	return j, nil
 }
 
-// Record stores the last transfer for one device/layer.
+// Record stores the last transfer for one device. The active button block is
+// the only one this application writes.
 func (j *Journal) Record(rec WriteRecord) error {
-	if rec.DeviceID == "" || rec.ProfileID == "" || rec.Layer < 1 || rec.Layer > holtek.NumLayers {
+	if rec.DeviceID == "" || rec.ProfileID == "" {
 		return errors.New("store: incomplete write record")
+	}
+	if rec.Layer != 0 && rec.Layer != 1 {
+		return errors.New("store: unsupported legacy write-record layer")
 	}
 	if rec.Digest == "" {
 		rec.Digest = rec.Table.Digest()
@@ -86,7 +93,7 @@ func (j *Journal) Record(rec WriteRecord) error {
 	replaced := false
 	for i := range j.data.Records {
 		r := &j.data.Records[i]
-		if r.DeviceID == rec.DeviceID && r.Layer == rec.Layer {
+		if r.DeviceID == rec.DeviceID {
 			*r = rec
 			replaced = true
 			break
@@ -98,12 +105,14 @@ func (j *Journal) Record(rec WriteRecord) error {
 	return j.saveLocked()
 }
 
-// Lookup returns the last app-recorded transfer for a device/layer.
-func (j *Journal) Lookup(deviceID string, layer int) (WriteRecord, bool) {
+// Lookup returns the last app-recorded transfer for a device. The optional
+// legacy layer argument is accepted for older callers and ignored: the
+// active button block is the only table the application writes.
+func (j *Journal) Lookup(deviceID string, _ ...int) (WriteRecord, bool) {
 	j.mu.RLock()
 	defer j.mu.RUnlock()
 	for _, r := range j.data.Records {
-		if r.DeviceID == deviceID && r.Layer == layer {
+		if r.DeviceID == deviceID {
 			return r, true
 		}
 	}

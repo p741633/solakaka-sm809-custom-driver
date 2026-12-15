@@ -14,16 +14,15 @@ type WriteRecordSummary struct {
 	DeviceID    string    `json:"deviceId"`
 	ProfileID   string    `json:"profileId"`
 	ProfileName string    `json:"profileName"`
-	Layer       int       `json:"layer"`
 	Digest      string    `json:"digest"`
 	RecordedAt  time.Time `json:"recordedAt"`
 	Outcome     string    `json:"outcome"`
 }
 
-// LayerState compares the saved active-profile table with this app's last
-// recorded transfer for the selected device. "Matches" is never read-back.
-type LayerState struct {
-	Layer        int                 `json:"layer"`
+// ButtonTableState compares the saved active-profile button table with this
+// app's last recorded transfer for the selected device. "Matches" is never a
+// device read-back.
+type ButtonTableState struct {
 	HasRecord    bool                `json:"hasRecord"`
 	Matches      bool                `json:"matchesLastAppWrite"`
 	ChangedSlots []int               `json:"changedSlots,omitempty"`
@@ -38,7 +37,7 @@ type StateView struct {
 	Device            device.View         `json:"device"`
 	Udev              platform.UdevStatus `json:"udev"`
 	Capabilities      []Capability        `json:"capabilities"`
-	Layers            []LayerState        `json:"layers"`
+	ButtonTable       ButtonTableState    `json:"buttonTable"`
 	ActiveProfile     string              `json:"activeProfile"`
 	ActiveProfileName string              `json:"activeProfileName"`
 	Theme             string              `json:"theme"`
@@ -50,14 +49,14 @@ type StateView struct {
 // AllView is returned by /api/all and contains everything the UI needs to
 // render, including profile data and the action catalog.
 type AllView struct {
-	Version         string                         `json:"version"`
-	State           StateView                      `json:"state"`
-	Profiles        []store.Profile                `json:"profiles"`
-	ActiveProfile   string                         `json:"activeProfile"`
-	Defaults        [holtek.NumLayers]holtek.Table `json:"defaults"`
-	Actions         []holtek.ActionGroup           `json:"actions"`
-	Backups         []store.BackupInfo             `json:"backups"`
-	PhysicalButtons []holtek.PhysicalButton        `json:"physicalButtons"`
+	Version         string                  `json:"version"`
+	State           StateView               `json:"state"`
+	Profiles        []store.Profile         `json:"profiles"`
+	ActiveProfile   string                  `json:"activeProfile"`
+	DefaultButtons  holtek.Table            `json:"defaultButtons"`
+	Actions         []holtek.ActionGroup    `json:"actions"`
+	Backups         []store.BackupInfo      `json:"backups"`
+	PhysicalButtons []holtek.PhysicalButton `json:"physicalButtons"`
 
 	// Feature defaults and capabilities are what the UI is allowed to offer.
 	// They are the values recovered from the captures and the vendor app, not
@@ -73,7 +72,6 @@ type ApplyResult struct {
 	Outcome     string    `json:"outcome"`
 	State       string    `json:"state"`
 	Message     string    `json:"message"`
-	Layer       int       `json:"layer"`
 	ProfileID   string    `json:"profileId"`
 	ProfileName string    `json:"profileName"`
 	DeviceID    string    `json:"deviceId"`

@@ -262,7 +262,7 @@ and their use as vendor command identifiers remains unproven.
 | Handshake read request | `0x83` | all data zero | — | 8-byte encrypted packet | every capture, e.g. 19 frame 55 |
 | Handshake token echo | `0x03` | data[0..5]=token | 6 bytes | echoes the GET_REPORT token | every capture, e.g. 19 frame 59; reply frame 58 |
 | Begin/profile prefix | `0x02` | data[0] | uint8 | always `01`; unchanged by profile switches and Mouse-page actions | captures 19–92; semantics unconfirmed |
-| Button layer | `0x12` | data[0]=index 1..4, data[1]=`40`; two OUT blocks of 32 bytes | 16 × 4 bytes | 4-byte function entries | captures 19–92; per-button captures 04–16 |
+| Button table block | `0x12` | data[0]=index 1..4, data[1]=`40`; two OUT blocks of 32 bytes | 16 × 4 bytes | 4-byte function entries | captures 19–92; per-button captures 04–16. The app writes only block 1 and has no layer selector; buttons 12/13 are locked. |
 | Vendor high-DPI masks | `0x07` (vendor only) | vendor-defined | uint8 bitmask | bit i set for a DPI stage above 12000 (vendor encoder) | **no capture**; not implemented; captures 59–62 high-DPI writes do not send it |
 
 ### 4.2 Captures 59–75 feature mapping

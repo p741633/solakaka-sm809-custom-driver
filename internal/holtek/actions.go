@@ -57,11 +57,19 @@ var targetVerifiedCodes = map[Entry]string{
 	{0x03, 0x00, 0x2a, 0x02}: evidenceTargetLabel, // browser favourites
 	{0x07, 0x00, 0x01, 0x00}: evidenceTargetLabel, // DPI +
 	{0x07, 0x00, 0x02, 0x00}: evidenceTargetLabel, // DPI -
+	{0x00, 0x00, 0x1f, 0x00}: evidenceTargetTable, // "Button 2" default (keyboard usage 2)
+	{0x00, 0x00, 0x20, 0x00}: evidenceTargetTable, // "Button 3" default (keyboard usage 3)
+	{0x00, 0x00, 0x22, 0x00}: evidenceTargetTable, // "Button 5" default (keyboard usage 5)
+	{0x00, 0x00, 0x23, 0x00}: evidenceTargetTable, // "Button 6" default (keyboard usage 6)
+	{0x00, 0x00, 0x24, 0x00}: evidenceTargetTable, // "Button 7" default (keyboard usage 7)
+	{0x00, 0x00, 0x25, 0x00}: evidenceTargetTable, // "Button 8" default (keyboard usage 8)
+	{0x0a, 0xf0, 0x02, 0x00}: evidenceTargetLabel, // "Fire Click" default rapid-fire form
 }
 
-// ActionGroups returns the selectable assignments. Unknown codes such as the
-// layer-2 0x0c entry are intentionally not offered as new assignments; the UI
-// preserves them when they already exist in a profile.
+// ActionGroups returns the selectable assignments. Unknown codes are
+// intentionally not offered as new assignments; the UI preserves them when
+// they already exist in a profile. The labels for the factory defaults use
+// the names shown by the official SM809 Wired driver.
 func ActionGroups() []ActionGroup {
 	item := func(id, label string, code Entry, kind, evidence string) Action {
 		if verified, ok := targetVerifiedCodes[code]; ok {
@@ -73,11 +81,17 @@ func ActionGroups() []ActionGroup {
 		{
 			ID: "mouse", Label: "Mouse click",
 			Items: []Action{
-				item("left-click", "Left click", LeftClick, ActionKindFixed, evidenceTested),
-				item("right-click", "Right click", RightClick, ActionKindFixed, evidenceTested),
-				item("middle-click", "Middle click", MiddleClick, ActionKindFixed, evidenceTested),
+				item("left-click", "Left Click", LeftClick, ActionKindFixed, evidenceTested),
+				item("right-click", "Right Click", RightClick, ActionKindFixed, evidenceTested),
+				item("middle-click", "Middle Button", MiddleClick, ActionKindFixed, evidenceTested),
 				item("forward", "Forward", Forward, ActionKindFixed, evidenceTested),
-				item("back", "Back", Back, ActionKindFixed, evidenceTested),
+				item("back", "Backward", Back, ActionKindFixed, evidenceTested),
+				item("button-2", "Button 2", Button2Key, ActionKindFixed, evidenceTargetTable),
+				item("button-3", "Button 3", Button3Key, ActionKindFixed, evidenceTargetTable),
+				item("button-5", "Button 5", Button5Key, ActionKindFixed, evidenceTargetTable),
+				item("button-6", "Button 6", Button6Key, ActionKindFixed, evidenceTargetTable),
+				item("button-7", "Button 7", Button7Key, ActionKindFixed, evidenceTargetTable),
+				item("button-8", "Button 8", Button8Key, ActionKindFixed, evidenceTargetTable),
 			},
 		},
 		{
@@ -97,7 +111,7 @@ func ActionGroups() []ActionGroup {
 				item("redo", "Redo (Ctrl+Y)", Entry{0x00, 0x01, 0x1c, 0x00}, ActionKindFixed, evidenceReference),
 				item("alt-tab", "Switch window (Alt+Tab)", Entry{0x00, 0x04, 0x2b, 0x00}, ActionKindFixed, evidenceReference),
 				item("alt-f4", "Close window (Alt+F4)", Entry{0x00, 0x04, 0x3d, 0x00}, ActionKindFixed, evidenceReference),
-				item("show-desktop", "Show desktop (Win+D)", Entry{0x00, 0x08, 0x07, 0x00}, ActionKindFixed, evidenceReference),
+				item("show-desktop", "Show Desktop", ShowDesktop, ActionKindFixed, evidenceReference),
 				item("run", "Run (Win+R)", Entry{0x00, 0x08, 0x15, 0x00}, ActionKindFixed, evidenceReference),
 				item("lock", "Lock computer (Win+L)", Entry{0x00, 0x08, 0x0f, 0x00}, ActionKindFixed, evidenceReference),
 			},
@@ -115,7 +129,7 @@ func ActionGroups() []ActionGroup {
 				item("volume-down", "Volume −", Entry{0x03, 0x00, 0xea, 0x00}, ActionKindFixed, evidenceReference),
 				item("mail", "Open e-mail", Entry{0x03, 0x00, 0x8a, 0x01}, ActionKindFixed, evidenceReference),
 				item("calculator", "Open calculator", Entry{0x03, 0x00, 0x92, 0x01}, ActionKindFixed, evidenceReference),
-				item("this-pc", "Open file manager", Entry{0x03, 0x00, 0x94, 0x01}, ActionKindFixed, evidenceReference),
+				item("this-pc", "My Computer", MyComputer, ActionKindFixed, evidenceReference),
 				item("browser-home", "Browser: home", Entry{0x03, 0x00, 0x23, 0x02}, ActionKindFixed, evidenceReference),
 				item("browser-search", "Browser: search", Entry{0x03, 0x00, 0x21, 0x02}, ActionKindFixed, evidenceReference),
 				item("browser-back", "Browser: back", Entry{0x03, 0x00, 0x24, 0x02}, ActionKindFixed, evidenceReference),
@@ -138,8 +152,8 @@ func ActionGroups() []ActionGroup {
 			ID: "performance", Label: "Mouse controls",
 			Items: []Action{
 				item("dpi-cycle", "DPI cycle", DPICycle, ActionKindFixed, evidenceReference),
-				item("dpi-up", "DPI +", Entry{0x07, 0x00, 0x01, 0x00}, ActionKindFixed, evidenceReference),
-				item("dpi-down", "DPI −", Entry{0x07, 0x00, 0x02, 0x00}, ActionKindFixed, evidenceReference),
+				item("dpi-up", "DPI +", DPIPlus, ActionKindFixed, evidenceReference),
+				item("dpi-down", "DPI −", DPIMinus, ActionKindFixed, evidenceReference),
 				item("polling-cycle", "Polling-rate cycle", PollingCycle, ActionKindFixed, evidenceReference),
 				item("polling-up", "Polling-rate +", Entry{0x05, 0x00, 0x01, 0x00}, ActionKindFixed, evidenceReference),
 				item("polling-down", "Polling-rate −", Entry{0x05, 0x00, 0x02, 0x00}, ActionKindFixed, evidenceReference),
@@ -150,6 +164,7 @@ func ActionGroups() []ActionGroup {
 			ID: "rapidfire", Label: "Rapid fire",
 			Items: []Action{
 				item("rapid-fire-custom", "Rapid fire (custom)…", Entry{0x0a, 0xf0, 0x05, 0x00}, ActionKindRapidFire, evidenceReference),
+				item("fire-click", "Fire Click", FireClick, ActionKindFixed, evidenceTargetLabel),
 				item("double-click", "Double click preset", Entry{0x0a, 0xf0, 0x32, 0x02}, ActionKindFixed, evidenceReference),
 				item("triple-click", "Triple click preset", Entry{0x0a, 0xf0, 0x32, 0x03}, ActionKindFixed, evidenceReference),
 			},

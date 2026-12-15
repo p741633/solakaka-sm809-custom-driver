@@ -94,6 +94,7 @@ const ICONS = {
   lighting: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
   more: '<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
 };
 function icon(name, cls = '') {
@@ -134,8 +135,7 @@ let tab = (() => {
 let S = null;              // /api/all
 let draft = null;          // editable copy of the active profile
 let dirty = false;
-let selSlot = 0;           // 0..15
-let selLayer = 1;          // 1 or 2
+let selSlot = -1;          // 0..15
 let selGroup = 'mouse';
 let busy = false;
 let polling = false;
@@ -152,17 +152,30 @@ function activeProfile() {
   return S.profiles.find(p => p.id === S.activeProfile) || null;
 }
 function profileById(id) { return (S && S.profiles.find(p => p.id === id)) || null; }
-function layerEntries() { return draft ? draft.layers[selLayer - 1] : []; }
-function currentEntry() { return layerEntries()[selSlot] || [0, 0, 0, 0]; }
+function buttonEntries() { return (draft && Array.isArray(draft.buttons)) ? draft.buttons : []; }
+function currentEntry() { return buttonEntries()[selSlot] || [0, 0, 0, 0]; }
 function device() { return S ? S.state.device : null; }
 function gate() { return device() ? device().writeGate : 'loading'; }
 function mockMode() { return !!(S && (S.state.mock || S.mock)); }
 function gateUsable() { const g = gate(); return g === 'ready' || g === 'mock'; }
 
-// Physical button number (1..16) for a 0-based table slot.
+// Physical button record for a 0-based table slot. The capture-derived
+// button number -> slot map comes from the server, never from list position.
+function physicalButtonForSlot(i) {
+  return (S && Array.isArray(S.physicalButtons)) ? (S.physicalButtons.find(pb => pb.slot === i + 1) || null) : null;
+}
 function physicalForSlot(i) {
-  const pb = (S && S.physicalButtons) ? S.physicalButtons[i] : null;
+  const pb = physicalButtonForSlot(i);
   return pb ? pb.number : null;
+}
+function lockedButtonForSlot(i) {
+  const pb = physicalButtonForSlot(i);
+  return !!(pb && pb.locked);
+}
+function defaultSelectableSlot() {
+  const pbs = (S && Array.isArray(S.physicalButtons)) ? S.physicalButtons.slice() : [];
+  const first = pbs.filter(pb => !pb.locked).sort((a, b) => a.number - b.number)[0];
+  return first ? first.slot - 1 : 0;
 }
 
 function adoptActive() {
@@ -172,7 +185,8 @@ function adoptActive() {
   if (!draft.performance && S && S.performanceDefaults) draft.performance = clone(S.performanceDefaults);
   if (!draft.lighting && S && S.lightingDefaults) draft.lighting = clone(S.lightingDefaults);
   dirty = false;
-  if (selSlot < 0 || selSlot > 15) selSlot = 0;
+  if (!Array.isArray(draft.buttons)) draft.buttons = Array.from({ length: 16 }, () => [0, 0, 0, 0]);
+  if (selSlot < 0 || selSlot > 15) selSlot = defaultSelectableSlot();
   if (!S.actions || !S.actions.some(g => g.id === selGroup)) selGroup = 'mouse';
 }
 
@@ -265,13 +279,18 @@ function groupForCode(c) {
 
 function setEntry(entry) {
   if (!draft) return;
-  const entries = clone(draft.layers[selLayer - 1]);
-  entries[selSlot] = entry;
-  if (!entries.some(isPrimaryClick)) {
-    toast('Keep at least one left, right or middle click in this layer.', true);
+  if (lockedButtonForSlot(selSlot)) {
+    const pb = physicalButtonForSlot(selSlot);
+    toast(`Button ${pb ? pb.number : selSlot + 1} is locked to ${pb && pb.lockedTo ? pb.lockedTo : 'an essential click'} and cannot be reassigned.`, true);
     return;
   }
-  draft.layers[selLayer - 1] = entries;
+  const entries = clone(buttonEntries());
+  entries[selSlot] = entry;
+  if (!entries.some(isPrimaryClick)) {
+    toast('Keep at least one left, right or middle click in the button table.', true);
+    return;
+  }
+  draft.buttons = entries;
   markDirty(true);
 }
 
@@ -296,7 +315,7 @@ function friendlyError(e) {
     case 'os-settings-unavailable': return 'KDE pointer settings are not available in this session.';
     case 'os-settings-failed': return 'The KDE pointer settings could not be changed.';
     case 'invalid-os-setting': return 'One of the pointer values is out of range.';
-    case 'unsafe-table': return 'Keep at least one left, right or middle click in the button layer.';
+    case 'unsafe-table': return 'The button table is not valid. Buttons 12 (Left Click) and 13 (Right Click) are locked and cannot be changed.';
     case 'profile-not-found': return 'That profile no longer exists.';
     case 'no-selected-device': return 'Select a mouse first.';
     case 'device-not-present': return 'That mouse is no longer connected.';
@@ -350,7 +369,7 @@ function discardDraft() {
 }
 
 const APPLY_STEPS = {
-  keys: () => [[`Layer ${selLayer}`, 'profile/apply', { id: S.activeProfile, layer: selLayer, acknowledge: true }]],
+  keys: () => [['Button mapping', 'profile/apply', { id: S.activeProfile, acknowledge: true }]],
   performance: () => [
     ['DPI', 'profile/apply-dpi', { id: S.activeProfile, acknowledge: true }],
     ['Polling rate', 'profile/apply-polling', { id: S.activeProfile, acknowledge: true }],
@@ -371,7 +390,6 @@ async function applyPage() {
   const builder = APPLY_STEPS[tab];
   if (!builder) return;
   const appliedTab = tab;
-  const appliedLayer = selLayer;
   const steps = builder();
   busy = true;
   renderPagebar();
@@ -392,7 +410,7 @@ async function applyPage() {
     busy = false;
     await reloadAll(true);
     if (mock) toast('Demo: change simulated');
-    else if (appliedTab === 'keys') toast(`Layer ${appliedLayer} sent to mouse`);
+    else if (appliedTab === 'keys') toast('Button mapping sent to mouse');
     else if (appliedTab === 'performance') toast('DPI and polling rate sent to mouse');
     else if (appliedTab === 'lighting') toast('Lighting sent to mouse');
   } catch (e) {
@@ -485,7 +503,7 @@ function renderNav() {
 function pageMeta() {
   switch (tab) {
     case 'profiles': return { title: 'Profiles', sub: 'Save and switch complete sets of mouse settings.' };
-    case 'keys': return { title: 'Keys', sub: 'Select a button, then choose what it does.' };
+    case 'keys': return { title: 'Keys', sub: 'Select a mouse button, then choose what it does. Left and Right Click are protected.' };
     case 'performance': return { title: 'Performance', sub: 'DPI and polling rate are stored on the mouse. Pointer settings apply to KDE Plasma.' };
     case 'lighting': return { title: 'Lighting', sub: 'Choose an effect and adjust its color, brightness and speed.' };
     default: return { title: '', sub: '' };
@@ -494,7 +512,7 @@ function pageMeta() {
 
 function pagebarSignature() {
   const p = activeProfile();
-  return [tab, gate(), mockMode() ? 'm' : '', dirty ? 'd' : '', busy ? 'b' : '', selLayer,
+  return [tab, gate(), mockMode() ? 'm' : '', dirty ? 'd' : '', busy ? 'b' : '',
     p ? p.id : '', p ? p.name : '', S.profiles.length].join('|');
 }
 
@@ -515,9 +533,9 @@ function renderPagebar() {
     }
     if (dirty) actions += `<button type="button" id="pbDiscard" class="ghost" ${busy ? 'disabled' : ''}>Discard</button>`;
     actions += `<button type="button" id="pbSave" ${(dirty && !busy) ? '' : 'disabled'}>Save</button>`;
-    const scope = tab === 'keys' ? `Layer ${selLayer}` : tab === 'performance' ? 'DPI and polling rate' : 'Lighting';
+    const scope = tab === 'keys' ? 'button mapping' : tab === 'performance' ? 'DPI and polling rate' : 'Lighting';
     const applyTitle = !gateUsable() ? 'Connect a mouse to apply settings' : (dirty ? `Save and send ${scope} to the mouse` : `Send ${scope} to the mouse`);
-    const applyLabel = busy ? 'Working…' : (tab === 'keys' ? `Apply layer ${selLayer}` : 'Apply to mouse');
+    const applyLabel = busy ? 'Working…' : 'Apply to mouse';
     actions += `<button type="button" id="pbApply" class="primary" ${(!busy && gateUsable()) ? '' : 'disabled'} title="${esc(applyTitle)}">${esc(applyLabel)}</button>`;
   }
 
@@ -905,19 +923,111 @@ function physicalOrder() {
 }
 
 function slotTiles() {
-  const entries = draft.layers[selLayer - 1] || [];
-  const saved = activeProfile() ? activeProfile().layers[selLayer - 1] : entries;
+  const entries = buttonEntries();
+  const saved = activeProfile() ? activeProfile().buttons : entries;
   return physicalOrder().map(i => {
     const e = entries[i] || [0, 0, 0, 0];
     const changed = saved && !codeEq(e, saved[i]);
     const pb = physicalForSlot(i);
+    const locked = lockedButtonForSlot(i);
     const label = labelForCode(e);
-    return `<button type="button" data-slot="${i}" class="button-tile ${i === selSlot ? 'sel' : ''} ${changed ? 'changed' : ''} ${actionIsKnown(e) ? '' : 'unknown'}" title="${esc(label)}">
+    const title = locked ? `Button ${pb || (i + 1)} — locked to ${label}` : label;
+    return `<button type="button" data-slot="${i}" class="button-tile ${i === selSlot ? 'sel' : ''} ${changed ? 'changed' : ''} ${locked ? 'locked' : ''} ${actionIsKnown(e) ? '' : 'unknown'}" title="${esc(title)}">
       <span class="button-num">${pb || (i + 1)}</span>
+      ${locked ? `<span class="lock-badge" aria-label="Locked">${icon('lock')}</span>` : ''}
       <span class="button-label">${esc(label)}</span>
       ${changed ? '<span class="changed-dot"></span>' : ''}
     </button>`;
   }).join('');
+}
+
+// The Keys page shows the real SM809 photograph with a transparent selection
+// hotspot over each physical button. The single red marker is positioned by
+// the selected button's physical number through SM809_MOUSE_BUTTONS; the
+// server-supplied physicalButtons list resolves that number to a table slot.
+function mouseButtonPosition(number) {
+  return (typeof SM809_MOUSE_BUTTONS === 'object' && SM809_MOUSE_BUTTONS[number]) || null;
+}
+function slotMousePosition(slot) {
+  const pb = physicalButtonForSlot(slot);
+  const pos = pb ? mouseButtonPosition(pb.number) : null;
+  return (pb && pos) ? { number: pb.number, x: pos.x, y: pos.y } : null;
+}
+
+function mouseHotspotsHTML() {
+  const pbs = (S && Array.isArray(S.physicalButtons)) ? S.physicalButtons : [];
+  return pbs.map(pb => {
+    const pos = mouseButtonPosition(pb.number);
+    if (!pos) return '';
+    const slot = pb.slot - 1;
+    const selected = slot === selSlot;
+    const current = buttonEntries()[slot] || [0, 0, 0, 0];
+    const label = labelForCode(current);
+    const title = `Button ${pb.number}: ${label}${pb.locked ? ` (locked to ${pb.lockedTo || label})` : ''}`;
+    const cls = 'mouse-hotspot' + (selected ? ' sel' : '') + (pb.locked ? ' locked' : '');
+    return `<button type="button" class="${cls}" data-slot="${slot}" style="left:${pos.x}%;top:${pos.y}%" title="${esc(title)}" aria-label="${esc(title)}" aria-pressed="${selected}"></button>`;
+  }).join('');
+}
+
+function mouseMarkerHTML() {
+  const pos = slotMousePosition(selSlot);
+  const style = pos ? ` style="left:${pos.x}%;top:${pos.y}%"` : '';
+  const hidden = pos ? '' : ' hidden';
+  const number = pos ? pos.number : '';
+  return `<div class="mouse-marker" id="mouseMarker" aria-hidden="true"${style}${hidden}><span class="mouse-marker-num">${number}</span></div>`;
+}
+
+function mouseVisualHTML() {
+  return `<div class="mouse-stage">
+    <img class="mouse-photo" src="${SM809_MOUSE_PHOTO}" width="1600" height="1600" alt="Solakaka SM809 mouse with its thumb buttons, left and right click, scroll wheel and DPI buttons visible" draggable="false">
+    <div class="mouse-overlay">
+      ${mouseHotspotsHTML()}
+      ${mouseMarkerHTML()}
+    </div>
+  </div>`;
+}
+
+function selectedButtonSummary() {
+  const pb = physicalButtonForSlot(selSlot);
+  if (!pb) return '';
+  const locked = lockedButtonForSlot(selSlot);
+  return `<div class="mouse-selection" id="mouseSelection" aria-live="polite">
+    <span class="sel-button">Selected: Button ${pb.number}</span>
+    <span class="sel-function">${esc(labelForCode(currentEntry()))}</span>
+    ${locked ? `<span class="lock-chip">${icon('lock')}Locked</span>` : ''}
+  </div>`;
+}
+
+// Change the selected button without rebuilding the page. Keeping the marker
+// element in place lets its CSS transition move the red dot between buttons
+// while the list, hotspot, summary and editor all update immediately.
+function selectSlot(slot) {
+  if (!Number.isInteger(slot) || slot < 0 || slot > 15) return;
+  selSlot = slot;
+  selGroup = groupForCode(currentEntry());
+  const v = $('#view');
+  if (!v) return;
+  const marker = v.querySelector('#mouseMarker');
+  const pos = slotMousePosition(slot);
+  if (marker) {
+    if (pos) {
+      marker.hidden = false;
+      marker.style.left = pos.x + '%';
+      marker.style.top = pos.y + '%';
+      const number = marker.querySelector('.mouse-marker-num');
+      if (number) number.textContent = String(pos.number);
+    } else {
+      marker.hidden = true;
+    }
+  }
+  v.querySelectorAll('[data-slot]').forEach(el => {
+    const on = +el.dataset.slot === slot;
+    el.classList.toggle('sel', on);
+    if (el.hasAttribute('aria-pressed')) el.setAttribute('aria-pressed', String(on));
+  });
+  const summary = v.querySelector('#mouseSelectionWrap');
+  if (summary) summary.innerHTML = selectedButtonSummary();
+  renderSlotEditor(v.querySelector('#assignPanel'));
 }
 
 function currentGroupItems() {
@@ -937,34 +1047,22 @@ function viewKeys(v) {
   v.innerHTML = `<div class="keys-layout">
     <section class="panel mouse-panel">
       <div class="panel-head">
-        <div class="layer-control"><span class="field-label">Layer</span>
-          <div class="segmented" role="group" aria-label="Button layer">
-            <button type="button" data-layer="1" class="${selLayer === 1 ? 'on' : ''}">Layer 1</button>
-            <button type="button" data-layer="2" class="${selLayer === 2 ? 'on' : ''}">Layer 2</button>
-          </div>
-        </div>
-        <button type="button" id="resetLayer" class="ghost small" title="Reset this layer to the default assignments">Reset layer</button>
+        <div><h2>Button layout</h2><p class="hint">Choose a button on the mouse or in the list below. The red marker shows the button you are editing.</p></div>
+        <button type="button" id="resetButtons" class="ghost small" title="Reset all button assignments to the SM809 defaults">Reset buttons</button>
       </div>
-      <div class="mouse-visual"><img src="icon.png" alt="SM809 mouse"></div>
+      <div class="mouse-visual">${mouseVisualHTML()}</div>
+      <div id="mouseSelectionWrap">${selectedButtonSummary()}</div>
       <div class="button-grid">${slotTiles()}</div>
     </section>
     <section class="panel assign-panel" id="assignPanel"></section>
   </div>`;
 
-  v.querySelectorAll('[data-layer]').forEach(b => b.onclick = () => {
-    selLayer = +b.dataset.layer;
-    selGroup = groupForCode(currentEntry());
-    renderPagebar();
-    renderView();
+  v.querySelectorAll('[data-slot]').forEach(el => {
+    el.onclick = () => selectSlot(+el.dataset.slot);
   });
-  v.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => {
-    selSlot = +b.dataset.slot;
-    selGroup = groupForCode(currentEntry());
-    renderView();
-  });
-  v.querySelector('#resetLayer').onclick = async () => {
-    if (!await confirmBox('Reset layer', `Reset Layer ${selLayer} to the default button assignments? The profile will still need to be saved and applied.`, 'Reset layer', true)) return;
-    draft.layers[selLayer - 1] = clone(S.defaults[selLayer - 1]);
+  v.querySelector('#resetButtons').onclick = async () => {
+    if (!await confirmBox('Reset buttons', 'Reset all button assignments to the SM809 defaults? The profile will still need to be saved and applied.', 'Reset buttons', true)) return;
+    draft.buttons = clone(S.defaultButtons);
     selGroup = groupForCode(currentEntry());
     markDirty(true);
   };
@@ -1072,6 +1170,13 @@ function renderSlotEditor(box) {
       <div><div class="eyebrow">Assignment</div><h2>${esc(title)}</h2></div>
       <div class="current-action"><span class="muted">Current</span><b>${esc(current)}</b></div>
     </div>`;
+  if (lockedButtonForSlot(selSlot)) {
+    const info = physicalButtonForSlot(selSlot);
+    const lockedTo = info && info.lockedTo ? info.lockedTo : current;
+    h += `<div class="locked-callout">${icon('lock')}<div><b>This button is locked</b><p>Button ${pb || selSlot + 1} is permanently assigned to ${esc(lockedTo)}. Essential click functions cannot be changed, imported, or reset to another action.</p></div></div>`;
+    box.innerHTML = h;
+    return;
+  }
   if (!actionIsKnown(e)) {
     h += `<div class="inline-warning">This button has an action this app does not recognize. Choose an action below to replace it.</div>`;
   }

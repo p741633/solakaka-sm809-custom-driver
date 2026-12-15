@@ -106,3 +106,49 @@ screenshot or pointer-behaviour measurement.
 None in the automated suite. The only environment note is the read-only
 default Go build cache, which was replaced with a checkout-local cache as
 shown above.
+
+## Keys GUI, factory defaults, protected clicks and layer removal (2026-12-16)
+
+The Keys page now uses the captured SM809 factory table (capture 19), a
+clickable mouse illustration mapped through the server's physical-button
+list, and locked Buttons 12/13. The Layer 1/Layer 2 selector and its UI state
+were removed; profiles now carry one active button table, with a local
+migration for the older two-layer format.
+
+| Command / check | Result |
+|---|---|
+| `go test ./...` | **pass** |
+| `go test -race ./...` | **pass** |
+| `go vet ./...` | **pass** |
+| `go build ./cmd/solakaka-sm809` | **pass** |
+| New Go tests | **pass** — all 16 factory button mappings, locked-button validation, rejected protected saves/imports, legacy `layers` migration, reset defaults and API state |
+| Embedded UI checks | **pass** — no Layer 1/Layer 2 controls, `selLayer`, `data-layer` or reset-layer code; mouse illustration, `data-slot` clicks and lock handling present |
+| Headless UI interaction (mock mode) | **pass** — initial selection is Button 1; selecting the mouse illustration or a tile updates the panel immediately; locked spots and tiles are visually distinct; selecting Button 12 shows the lock explanation and no action controls; a configurable button can be reassigned |
+
+No USB protocol command was changed and no configuration write was sent to the
+physical mouse. The factory table is an application-side captured default, not
+a read-back from the device.
+
+## Keys photograph and red selected-button marker (2026-12-16)
+
+The Keys page now displays the embedded 1600x1600 SM809 product photograph,
+with a transparent selection hotspot over each physical button and one red
+marker positioned by the selected button's physical number. The marker
+coordinates live in `SM809_MOUSE_BUTTONS` as percentages of the original
+image and were taken from the official SM809 web driver's numbered mouse
+diagram, then registered onto the photograph. The former drawn SVG mouse
+illustration was removed.
+
+| Command / check | Result |
+|---|---|
+| `go test ./...` | **pass** |
+| `go test -race ./...` | **pass** |
+| `go vet ./...` | **pass** |
+| `go build ./cmd/solakaka-sm809` | **pass** |
+| Embedded UI checks | **pass** — the local `assets/sm809-mouse.jpg` is a 1600x1600 JPEG, marker coordinates exist for all 16 physical buttons, and no remote image URL or drawn-SVG marker remains |
+| Headless UI interaction (mock mode) | **pass** — selecting Buttons 1 through 16 moves the single red marker to the mapped physical button, updates the selected-button label immediately, and leaves locked Buttons 12/13 selectable with the marker visible |
+| Resize check | **pass** — the marker stays at the same percentage position over its button at 900x1000, 1400x1000 and 1240x860, and the photograph keeps its 1:1 aspect ratio |
+| Documentation | `docs/screenshots/buttons-dark.png` and `buttons-light.png` regenerated from the headless mock-mode UI |
+
+No USB protocol command was changed and no configuration write was sent to the
+physical mouse.

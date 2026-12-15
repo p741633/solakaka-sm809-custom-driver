@@ -58,9 +58,9 @@ capture evidence is in [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md).
 | Device detection | yes | yes | yes | **yes** | Enumeration, interface/endpoint layout, `bcdDevice` and interface 0/1 HID report descriptors read from the attached target. |
 | Interface/descriptor compatibility gate | yes | yes | yes | **yes** | The actual interface-2 28-byte report descriptor was read through USBFS and matched the documented descriptor byte-for-byte. |
 | Firmware cipher key / read handshake | yes | yes | yes | **yes** (read handshake) | Target key `FB1570` recovered from the official captures; read-only 0x83/GET_REPORT probe performed on 2026-12-15, state `key-confirmed`. The live token is used, not the captured token. |
-| Physical button → slot mapping | yes | yes | yes | no (capture-derived) | Per-button captures establish the mapping; buttons 4/9 rely on labels plus the untouched layer-3 table. |
-| Button table write, block 1 (“Layer 1”) | yes | yes | yes | no | 0x83/GET_REPORT, 0x03 echo, 0x12 index 1, two 32-byte interrupt OUT transfers, 0x08 commit. Not written to the physical mouse in this session. |
-| Button table write, block 2 (“Layer 2”) | yes | yes | yes (reference) | no | Same sequence with 0x12 index 2. The target captures write indices 1–4 but only edit index 1; the role of blocks 2–4 is not fully established. |
+| Physical button → slot mapping | yes | yes | yes | no (capture-derived) | Per-button captures establish the mapping; buttons 4/9 rely on labels plus the untouched block-3 table. The Keys page overlays the selected-button red marker on the embedded SM809 photograph; marker positions follow the official SM809 web driver's numbered button diagram. |
+| Button table write, active block 1 | yes | yes | yes | no | 0x83/GET_REPORT, 0x03 echo, 0x12 index 1, two 32-byte interrupt OUT transfers, 0x08 commit. Not written to the physical mouse in this session. Buttons 12 (Left Click) and 13 (Right Click) are locked in validation. |
+| Other button table blocks 2–4 | no | yes (low-level) | yes (vendor) | no | The vendor writes indices 1–4 but only edits index 1. The app has no layer selector and never writes these blocks; their roles are not fully established. |
 | Read current button table | yes (explanation) | no | no | no | No read-back command exists. The 0x83 handshake returns a token, not the table. |
 | Feature-report diagnostic (GET_REPORT) | yes | yes | yes | **yes** (read transfer only) | The GET_REPORT-only reply is zeros with the target key; the 0x83/GET_REPORT handshake returns the token. Neither is configuration. |
 | Verify write by read-back | no | no | no | no | Every write result is labelled “USB transfer completed — not verified”. |
@@ -85,21 +85,30 @@ a command on this firmware.
 
 ## 3. Button-table model
 
-The table is 16 entries of 4 bytes. The app exposes each entry as a numbered
-slot, separately for layer 1 and layer 2.
+The table is 16 entries of 4 bytes. The app exposes one active table (block 1)
+through 16 numbered physical buttons; the former layer 1/2 selection was
+removed because the official driver only edits block 1 for button
+reassignment.
 
 - The physical button-to-slot mapping is derived from the official-driver
   captures (2026-12-15), not read from the device. The Keys page shows the
-  physical button number; the protocol slot remains internal. The capture
+  physical button number and places a red marker on that button in the
+  embedded mouse photograph; the protocol slot remains internal. The capture
   evidence and the confidence caveat for buttons 4/9 are in
   [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md) §5.3.
-- The entire 64-byte layer is written. The protocol has no per-entry write.
-- The reference's two default layers are local starting points; they are not
-  read from the mouse.
+- The entire 64-byte active table is written. The protocol has no per-entry
+  write.
+- The captured SM809 factory table from capture 19 is the application-side
+  default. It is not read from the mouse. Earlier Argus-reference defaults are
+  migrated locally as described in [PROTOCOL_HOLTEK.md](PROTOCOL_HOLTEK.md)
+  §5.3.
+- Buttons 12 (Left Click) and 13 (Right Click) are locked. Validation rejects
+  any save, import or write that changes them, and the GUI shows them as
+  locked in both the mouse photograph and the list.
 - A table must retain at least one documented click and at least one
   left/right/middle click. This port's rule is stricter than the reference's
-  “any byte 0x01” check, so a user cannot leave a layer with no primary click.
-- A layer write is refused before USB traffic if the table is unsafe, the
+  “any byte 0x01” check.
+- A table write is refused before USB traffic if the table is unsafe, the
   profile is not active/saved, the gate is closed, or the pointer changed.
 
 ### Known button-action encodings
@@ -119,7 +128,7 @@ static table and are not claimed as physically verified for this build.
 | Mouse control actions | DPI cycle/+/- `07 00 xx 00`; polling cycle/+/- `05 00 xx 00`; lighting-cycle `0b 00 00 00` |
 | Rapid fire | `0a f0 <interval> <count>`; presets and a custom interval/count editor |
 | Disabled | `00 00 00 00` |
-| Unknown | `0c 00 00 00` is preserved from the reference layer 2, never offered as a new assignment |
+| Unknown | `0c 00 00 00` is preserved from the former reference layer 2, never offered as a new assignment |
 
 ## 4. Linux permission and compatibility gates
 
@@ -177,7 +186,7 @@ verification is a gate, not a substitute for this live check.
 - Any button effect, scroll effect, DPI/polling/lighting button action, or
   behavior after reconnect. The physical button-to-slot mapping is
   capture-derived, not established by pressing buttons in this session.
-- Whether the target's factory table matches the Argus reference defaults.
+- Whether the target's factory table matches the Argus reference defaults. This is now established from capture 19: it does not, and the app uses the captured SM809 table instead.
 
 ### Not applicable / unsupported
 
@@ -210,12 +219,14 @@ The complete test procedures are in [TESTING.md](TESTING.md) and
 must be read with the limitation above: this checkout does not contain a
 claim of a physically verified configuration write.
 
-## 6. Why the reference defaults are local-only
+## 6. Why the captured defaults are local-only
 
-The Argus reference's button table defaults were captured from the official
-Windows program. This application stores them as profile templates. They are
-not the mouse's current table, and the SM809 Wired captures show that the
-target's four table blocks differ from the Argus defaults. The currently
+The application now stores the SM809 Wired factory table captured from the
+official Windows driver (capture 19) as its profile template. It is not the
+mouse's current table; the mouse has no configuration read-back, and capture
+19 is a reset-profile write, not a read. The Argus reference defaults remain
+only as a migration marker for profiles written by earlier builds. The
+currently
 attached product string is
 “USB Gaming Mouse,” not “SM809 Wired”; the same ID is used by several OEM
 mice. For that reason:

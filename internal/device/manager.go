@@ -218,10 +218,21 @@ func (m *Manager) SelectedFingerprint() string {
 	return ""
 }
 
-// ApplyLayer sends one layer to the selected device. The backend re-verifies
-// the descriptor immediately before the first configuration packet. This
-// method returns an error unless both the cached gate and the live check pass.
+// ApplyTable sends the active button table to the selected device. The
+// backend re-verifies the descriptor immediately before the first
+// configuration packet. This method returns an error unless both the cached
+// gate and the live check pass.
+func (m *Manager) ApplyTable(ctx context.Context, table holtek.Table) (WriteRecordMeta, error) {
+	return m.apply(ctx, holtek.ActiveButtonBlock, table)
+}
+
+// ApplyLayer is retained for older callers and tests. The application UI no
+// longer selects layers; production writes use ApplyTable.
 func (m *Manager) ApplyLayer(ctx context.Context, layer int, table holtek.Table) (WriteRecordMeta, error) {
+	return m.apply(ctx, layer, table)
+}
+
+func (m *Manager) apply(ctx context.Context, layer int, table holtek.Table) (WriteRecordMeta, error) {
 	if err := holtek.ValidateLayer(layer); err != nil {
 		return WriteRecordMeta{}, err
 	}

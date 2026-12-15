@@ -118,12 +118,16 @@ exercised on the physical mouse in this session. A write result is always
   Argus key only if the handshake proves that build accepts it. The `0x03`
   echo uses the live token.
 - **Button mapping.** The app identifies physical buttons from the capture
-  mapping, exposes the 16 table slots with the physical button number, and
-  preserves unknown entries. The action catalog includes the capture-confirmed
-  forward/back codes, editing shortcuts, media and browser actions, DPI and
-  polling button actions, scroll and rapid fire.
-- **Keys, Performance and Lighting.** The **Keys** page edits the two hardware
-  button layers and the action catalog. The **Performance** page edits up to
+  mapping, shows them on the embedded SM809 mouse photograph with a red marker
+  on the selected physical button, and preserves
+  unknown entries. Buttons 12 (Left Click) and 13 (Right Click) are locked at
+  the validation layer and cannot be reassigned. The action catalog includes
+  the capture-confirmed forward/back codes, editing shortcuts, media and
+  browser actions, DPI and polling button actions, scroll and rapid fire.
+- **Keys, Performance and Lighting.** The **Keys** page edits one active
+  64-byte button table (the block the official driver changes) and the action
+  catalog. The captured SM809 factory defaults come from capture 19; the mouse
+  cannot be read back, so they are explicit application-side defaults. The **Performance** page edits up to
   eight 100-step DPI stages over the full 100–24,000 DPI range (including
   values above 12,000), the active stage, per-stage indicator colours, the
   four captured polling rates and the KDE pointer settings. The KDE controls
@@ -290,10 +294,12 @@ as root.
    (or **Disconnected**, with simple guidance when it is not). The optional
    compatibility and handshake diagnostics remain available through the CLI
    and the internal API.
-2. Open **Keys**. The tiles show physical buttons; select one and assign an
-   action. **Save** stores the edit locally. **Apply layer 1/2** saves the
-   profile and sends the complete selected button layer. The editor keeps at
-   least one left, right or middle click in each layer.
+2. Open **Keys**. Select a numbered physical button on the mouse photograph
+   or in the tile list; the red marker moves to that physical button and the
+   matching control panel opens for it.
+   **Save** stores the edit locally. **Apply to mouse** saves the profile and
+   sends the complete active 64-byte button table. Buttons 12 and 13 are
+   highlighted as locked and cannot be edited.
 3. Open **Performance**. Edit DPI stages, the active stage, indicator colours
    and polling rate. **Apply to mouse** sends DPI and polling-rate commands
    (with the captured commit). The KDE pointer speed, scroll speed and
@@ -311,13 +317,15 @@ as root.
 5. Open **Profiles** to create, rename, duplicate, export, reset, delete and
    switch local profiles. **Reset** means the captured profile defaults, not a
    factory reset of the mouse.
-A layer is sent as the complete 64-byte table. The protocol offers no
-per-entry write. The mouse's current table cannot be read or backed up. The
-official driver's full write also includes blocks 2–4, the cycle colour
-palette and every other feature block. This application sends only the
-selected button layer, or only the DPI, polling or lighting blocks for those
-feature pages, followed by the same commit. The cycle palette and button
-blocks 2–4 are not sent by the feature pages.
+The button table is sent as the complete 64-byte active block. The protocol
+offers no per-entry write. The mouse's current table cannot be read or backed
+up. The official driver's full write also includes blocks 2–4, the cycle
+colour palette and every other feature block. This application sends only the
+active button block for Keys, or only the DPI, polling or lighting blocks for
+those feature pages, followed by the same commit. The cycle palette and button
+blocks 2–4 are not sent by the feature pages. The Layer 1/Layer 2 selector
+from earlier builds has been removed: the official driver edits only block 1
+for button reassignment, so the app now has one straightforward button table.
 
 ## Files and paths
 
@@ -333,10 +341,12 @@ Defaults (XDG variables are honored):
 | Per-user launcher (source install) | `~/.local/share/applications/solakaka-sm809.desktop` |
 
 The store has `schemaVersion: 1` and user-private permissions. Profile JSON
-includes both hardware button layers and the `performance` (polling rate and
-DPI) and `lighting` configurations. Older profiles without the feature fields
-are filled with the captured defaults when loaded; unknown legacy fields are
-ignored. Saves and backups are atomic. Backups are pruned to the newest 30.
+includes the active `buttons` table and the `performance` (polling rate and
+DPI) and `lighting` configurations. Profiles written by older builds with the
+two-entry `layers` field are migrated on load: the first table becomes the
+active table and an untouched Argus-era default is upgraded to the captured
+SM809 factory table. Unknown legacy fields are ignored. Saves and backups are
+atomic. Backups are pruned to the newest 30.
 
 ## Testing
 
@@ -359,8 +369,11 @@ Coverage includes:
   equality of the Mouse-page captures 76–92 with the capture-76 baseline.
 - The protocol command builders refuse any command identifier outside the
   captured allow-list.
-- Reference table defaults, unknown-entry preservation, primary-click safety,
-  physical button mapping, slot diffs and action catalog evidence.
+- Captured SM809 factory defaults for all 16 physical buttons, protected
+  Button 12/13 validation, unknown-entry preservation, physical button
+  mapping, slot diffs and action catalog evidence. Store/API tests cover
+  rejected protected-button saves/imports, legacy-layer migration and reset.
+  The embedded UI is checked for the removed Layer 1/Layer 2 selector.
 - Profile create/save/rename/duplicate/delete/reset, last-profile protection,
   import/export, backup/restore, theme, journal and legacy-field handling.
 - USB descriptor parsing, interface/endpoint checks, USBFS struct layout and

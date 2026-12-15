@@ -231,7 +231,7 @@ See [PROTOCOL_HOLTEK.md](PROTOCOL_HOLTEK.md) and
 
 The app reports the device state as unknown. It does not retry automatically.
 Reconnect the mouse, verify the compatibility gate, and write a known-good
-table (for example, a profile reset to the captured reference defaults) before
+table (for example, a profile reset to the captured SM809 factory defaults) before
 continuing. All local profiles and the previous app-side write record are
 backed up before each write, but the mouse's previous table itself cannot be
 read.

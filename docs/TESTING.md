@@ -35,7 +35,7 @@ Test packages:
 
 | Package | What it covers |
 |---|---|
-| `internal/holtek` | Target and Argus cipher vectors, checksums, packet build/decrypt, malformed-packet rejection, 0x83 handshake/key detection/fallback/token echo, write sequence and step errors, cancellation before/after a transfer, table parsing, safety, reference defaults, physical button mapping, unknown-code preservation, slot diffs, action catalog evidence, DPI/polling/lighting encoders, the captured default DPI table, 3200→3300, the four polling rates, all twelve lighting mode/parameter combinations, RGB validation, feature-only write sequences, the full 100–24000 DPI range, the captured-command allow-list, and direct USBPcap parsing/decryption of every file 00–92 (enumeration-only 00, all 94 action files and 96 vendor transactions, high-DPI tables, profile switches, YO-YO/Marbles and the byte-identical Mouse-page captures 76–92) |
+| `internal/holtek` | Target and Argus cipher vectors, checksums, packet build/decrypt, malformed-packet rejection, 0x83 handshake/key detection/fallback/token echo, write sequence and step errors, cancellation before/after a transfer, table parsing, safety, captured factory defaults, locked-button validation, physical button mapping, unknown-code preservation, slot diffs, action catalog evidence, DPI/polling/lighting encoders, the captured default DPI table, 3200→3300, the four polling rates, all twelve lighting mode/parameter combinations, RGB validation, feature-only write sequences, the full 100–24000 DPI range, the captured-command allow-list, and direct USBPcap parsing/decryption of every file 00–92 (enumeration-only 00, all 94 action files and 96 vendor transactions, high-DPI tables, profile switches, YO-YO/Marbles and the byte-identical Mouse-page captures 76–92) |
 | `internal/store` | Schema/version guard, atomic writes, create/save/rename/duplicate/delete/reset, last-profile guard, import/export, backup/restore, theme persistence, journal replacement, legacy profile field handling, migration of pre-feature profiles, performance/lighting round-trip, high-DPI range-crossing preservation |
 | `internal/usb` | USBFS struct sizes, descriptor parsing of the captured target blob, interface/endpoint helpers, sysfs HID report-descriptor lookup |
 | `internal/device` | Mock scan, automatic selection only for one device, multiple-device selection, verification cache, disconnect/reconnect invalidation, gates, write failure propagation, polling cancellation, read-only feature-report and handshake-probe gates, hardware/short/valid response decoding, mock no-bytes behaviour, feature-write gate and validation |
@@ -187,10 +187,10 @@ preserve the current behavior should first use the vendor Windows software (on
 a separate Windows machine) or avoid writing until the risk is accepted. This
 Linux project itself does **not** use Windows or Wine.
 
-The least invasive transport test is to write a layer whose reference
-defaults are known and then verify that the mouse still behaves as expected.
-That is **not** a no-op if the mouse's actual table differs. Record the
-decision and the exact table/profile used.
+The least invasive transport test is to write the active button table using
+the captured SM809 factory defaults and then verify that the mouse still
+behaves as expected. That is **not** a no-op if the mouse's actual table
+differs. Record the decision and the exact table/profile used.
 
 ### Steps
 
@@ -208,14 +208,16 @@ decision and the exact table/profile used.
 3. The capability matrix, interface table and compatibility checks are
    available from `--diagnostics` and the internal API. Record them from
    there; the normal UI does not display them.
-4. Open **Keys**. Select layer 1. Choose a reversible, non-essential
+4. Open **Keys**. Select a physical button on the mouse photograph or in the
+   tile list. Confirm that the red marker lands on the selected physical
+   button for each selection (including locked Buttons 12/13) and stays on
+   that button when the window is resized. Choose a reversible, non-essential
    assignment:
-   - A safe example is an unused reference slot such as slot 11 (the reference
-     default is disabled) or slot 7 (the reference default is lighting-mode
-     cycle). Do not take that as proof of physical slot mapping; it is only a
-     reference default.
+   - A safe example is Button 5 (default `Button 5`) or Button 10 (default
+     `Fire Click`). Buttons 12/13 must show as locked and must not offer
+     alternative functions.
    - Select a key/media assignment that is easy to observe and click
-     **Apply layer 1**.
+     **Apply to mouse**.
 5. The API result must remain “transfer completed — unverified”, and the UI
    must not claim that the mouse was read back. Any claim of verified success
    is a bug.
@@ -227,19 +229,21 @@ decision and the exact table/profile used.
 7. Unplug and reconnect the mouse. Re-test the changed action. Record whether
    it persisted. The app must not claim it read the mouse.
 8. Restore a known-good table through the app (for example, reset the profile
-   to reference defaults, save and apply the layer). Verify the mouse still
-   works.
-9. Test the one-click safety guard by attempting to remove every left, right
-   and middle click from a draft. The UI and API must refuse it.
+   to the captured SM809 defaults, save and apply the button table). Verify
+   the mouse still works.
+9. Test the locked-button guard: attempt to change Button 12/Left Click or
+   Button 13/Right Click in the UI, through a profile export/import and
+   through the API. The UI must not offer an editor and the API must reject
+   the change. Also confirm the table still contains its click functions.
 10. If a write is deliberately interrupted (only with a recoverable test
     device), confirm the app reports the device state as unknown and does not
     auto-retry. Recover by reconnecting and writing known-good data.
 
 ### Hardware-verified features expected after a successful run
 
-- Button-table layer 1 write and persistence.
-- Layer 2 write and persistence if tested.
-- Physical button behavior for the tested slots.
+- Active button-table (block 1) write and persistence.
+- Physical button behavior for the tested physical buttons.
+- Locked Button 12/13 behavior after every profile/import/reset workflow.
 - Basic scroll/click functions after reconnect.
 
 ### Features still unverified or not implemented
@@ -276,7 +280,7 @@ test device:
    `0x8b` step in its handshake routine that no supplied capture shows. A
    capture from a matching firmware would resolve whether it is required.
 4. **Block roles.** Edit table blocks 2–4 in the vendor utility to establish
-   which block is which user layer/profile.
+   their roles. The app intentionally writes only block 1.
 5. **Read-back.** Any tool or protocol capture that returns configuration
    values would enable safe read-modify-write; none is known.
 
@@ -291,7 +295,7 @@ Store each result with:
 - app version, date, KDE/Plasma/KWin version, session type;
 - `--diagnostics` JSON;
 - USB descriptor capture;
-- layer/profile and slot values written;
+- profile and physical button/slot values written;
 - before/after behavior observed;
 - whether the change survived a reconnect.
 

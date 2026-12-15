@@ -328,14 +328,9 @@ func TestWriteLayerContextCancelledBeforeTransfer(t *testing.T) {
 }
 
 func TestReferenceDefaultsAreSafe(t *testing.T) {
-	for layer := 1; layer <= NumLayers; layer++ {
-		table, err := ReferenceDefaultLayer(layer)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := ValidateForWrite(table); err != nil {
-			t.Fatalf("reference default layer %d is unsafe: %v", layer, err)
-		}
+	table := DefaultButtonTable()
+	if err := ValidateForWrite(table); err != nil {
+		t.Fatalf("captured factory default is unsafe: %v", err)
 	}
 }
 

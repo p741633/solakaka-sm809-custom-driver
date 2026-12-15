@@ -61,11 +61,11 @@ The only path that reaches the mouse configuration interface is the
 button-table path:
 
 ```text
-Buttons page (web/app.js)
+Keys page (web/app.js)
   -> draft / Save profile (POST /api/profile/save)
-  -> Write layer (POST /api/profile/apply, explicit acknowledgement)
+  -> Apply button table (POST /api/profile/apply, explicit acknowledgement)
   -> app.Server.apply (internal/app/apply.go)
-  -> device.Manager.ApplyLayer (internal/device/manager.go)
+  -> device.Manager.ApplyTable (internal/device/manager.go)
   -> device.RealBackend.WriteLayer (internal/device/backend.go)
   -> holtek.WriteLayer (internal/holtek/writer.go)
   -> USBFS SET_REPORT + two interrupt OUT transfers + SET_REPORT
@@ -223,7 +223,7 @@ labelled as such throughout the UI and the capability matrix.
 | Interface 2 report descriptor content | **Hardware verified** | Read through USBFS; matches the Argus descriptor byte-for-byte. |
 | 8-byte feature report transport (SET/GET, report 0, interface 2) | Confirmed by reference and hardware read | GET_REPORT hardware capture obtained; SET_REPORT not sent. |
 | FB1313 cipher | Confirmed from reference source and known-vector tests | Not yet confirmed on a real write. |
-| Button table 16×4 bytes, layers 1/2 | Confirmed from reference | Write sequence identified but not executed. |
+| Button table 16×4 bytes, active block 1 | Confirmed by target captures | The app stores one active table; the former layer 1/2 selector was removed. Capture 19 supplies the SM809 factory defaults. Write sequence identified but not executed. |
 | 0x12 header / 0x08 commit | Confirmed from reference | Not executed on hardware. |
 | 0x83 block read / 0x03 write | Observed in the Argus reference's driver investigation | Addressing, payload and reply semantics unknown; **not implemented and not sent.** |
 | DPI value/stage commands | Unknown | No command in the verified protocol. |
