@@ -64,15 +64,15 @@ capture evidence is in [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md).
 | Read current button table | yes (explanation) | no | no | no | No read-back command exists. The 0x83 handshake returns a token, not the table. |
 | Feature-report diagnostic (GET_REPORT) | yes | yes | yes | **yes** (read transfer only) | The GET_REPORT-only reply is zeros with the target key; the 0x83/GET_REPORT handshake returns the token. Neither is configuration. |
 | Verify write by read-back | no | no | no | no | Every write result is labelled “USB transfer completed — not verified”. |
-| DPI values / stages / colours / active stage | yes | yes | yes (captures 19–58 + vendor encoder) | no | 0x11 table (eight codes), 0x0b active stage and 0x10 index 1 stages colours. Encoding and transaction are documented in [usb-protocol.md](usb-protocol.md). The feature-only write is not hardware tested. Changing a stage across 12,000 DPI is blocked pending the uncaptured high-range flag command. |
+| DPI values / stages / colours / active stage | yes | yes | yes (captures 19–62 + vendor encoder) | no | 0x11 table (eight codes), 0x0b active stage and 0x10 index 1 stages colours. Encoding and transaction are documented in [usb-protocol.md](usb-protocol.md). Captures 59–62 show the official driver writing up to 24000 DPI with no extra high-range command, so the app supports 100–24000 DPI and range crossings. The feature-only write and the exact high-value interpretation are not hardware tested. |
 | DPI switching via firmware button action | yes | yes | yes (captured codes) | no (not exercised) | `07 00 01 00` DPI+ and `07 00 02 00` DPI− observed in captures 15/16. |
-| Lighting On/Off, RGB, effects | yes | yes | yes (captures 33–58) | no | All twelve 0x0d modes, per-mode parameters, 0x0c fixed RGB and the 0x10 colour blocks are documented in [usb-protocol.md](usb-protocol.md). The lighting write does not rewrite the cycle palette. Not hardware tested. |
+| Lighting On/Off, RGB, effects | yes | yes | yes (captures 33–58, 65–75) | no | All twelve 0x0d modes, per-mode parameters, 0x0c fixed RGB and the 0x10 colour blocks are documented in [usb-protocol.md](usb-protocol.md). Captures 65–75 show YO-YO and Marbles transmit the speed/pulsation field; the app no longer offers a length control for them. The lighting write does not rewrite the cycle palette. Not hardware tested. |
 | Polling-rate value | yes | yes | yes (captures 22–25) | no | 0x01 argument 08=125 Hz, 04=250 Hz, 02=500 Hz, 01=1000 Hz. Four rates only; the feature-only write is not hardware tested. Polling cycle/+/- remain button actions. |
 | Debounce / key response | yes (explanation) | no | none | no | No debounce command is identified. Per-button rapid fire is not a global debounce setting. |
 | Mouse speed (OS pointer acceleration) | yes | yes | n/a (OS) | no (not firmware) | KDE/KWin `pointerAcceleration` per-device property via D-Bus. |
 | Scroll speed (OS) | yes | yes | n/a (OS) | no (not firmware) | KDE/KWin `scrollFactor` per-device property using Plasma's presets. |
 | Double-click speed (OS) | yes | yes | n/a (OS) | no (not firmware) | Global KDE `DoubleClickInterval` in `kdeglobals`; 100–2000 ms. |
-| Profile switching | yes | yes (software profiles) | no | no | Software profiles are local and write nothing to the mouse. |
+| Profile switching | yes | yes (software profiles) | no | no | Software profiles are local and write nothing to the mouse. Captures 63–64 switch the vendor application's profile 1→2→3 with a full configuration write; `0x02` stays `01` and only `0x0b` changes, so no onboard selector command is established. |
 | Factory reset | no | no | no | no | No firmware reset command is identified. Local profile reset is not a factory reset. |
 
 The in-app matrix contains the full list with the requested statuses. Product
@@ -177,20 +177,23 @@ verification is a gate, not a substitute for this live check.
 
 ### Not applicable / unsupported
 
-- DPI, polling and lighting writes are implemented from captures 19–58 but
+- DPI, polling and lighting writes are implemented from captures 19–75 but
   have not been run on physical hardware. Their feature-only transaction
   (selected blocks + commit) is not present in the vendor captures; the
   vendor always writes every block. The controlled test procedure is in
   [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).
-- Changing a DPI stage across 12,000 DPI is blocked. The vendor high-range
-  flag command (`0x07`), the vendor `0x04` command and a vendor `0x8b`
-  handshake step appear only in the downloaded vendor application, not in any
-  supplied capture.
+- The vendor high-range flag command (`0x07`), the vendor `0x04` command and a
+  vendor `0x8b` handshake step appear only in the downloaded vendor
+  application, not in any supplied capture. Captures 59–62 show high-DPI
+  writes (to 24000 DPI) without them; the application therefore allows the
+  full 100–24000 range but does not send these commands. The exact device
+  interpretation of the halved high-range codes still needs hardware testing.
 - Debounce, lift-off, sleep, sensor and factory-reset **writes** are not
   implemented. No such command appears in the captures.
 - Button-table read-back: not available by protocol. The read-only feature
   report diagnostic is not a table read.
-- Onboard profile switching: no selector command identified.
+- Onboard profile switching: no selector command identified; captures 63–64
+  switch the vendor application's profile 1→2→3 while `0x02` remains `01`.
 - The Beken `04f3:026e` SM809/SM809 Pro protocol (including its DPI, lighting
   and debounce commands) is a different chip and is not used.
 

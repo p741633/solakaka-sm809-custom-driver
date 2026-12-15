@@ -12,7 +12,7 @@ The tests deliberately separate four kinds of evidence:
    confirmed the cipher key `FB1570`. Configuration writes were deliberately
    not attempted because the mouse's current button table cannot be read or
    backed up. The DPI, polling-rate and lighting write paths added from
-   captures 19–58 have protocol/mock tests but have **not** been exercised on
+   captures 19–75 have protocol/mock tests but have **not** been exercised on
    physical hardware either.
 
 For the physical DPI, polling-rate and lighting procedure, see
@@ -35,8 +35,8 @@ Test packages:
 
 | Package | What it covers |
 |---|---|
-| `internal/holtek` | Target and Argus cipher vectors, checksums, packet build/decrypt, malformed-packet rejection, 0x83 handshake/key detection/fallback/token echo, write sequence and step errors, cancellation before/after a transfer, table parsing, safety, reference defaults, physical button mapping, unknown-code preservation, slot diffs, action catalog evidence, DPI/polling/lighting encoders, the captured default DPI table, 3200→3300, the four polling rates, all twelve lighting mode/parameter combinations, RGB validation, feature-only write sequences and the high-DPI boundary rule |
-| `internal/store` | Schema/version guard, atomic writes, create/save/rename/duplicate/delete/reset, last-profile guard, import/export, backup/restore, theme persistence, journal replacement, legacy profile field handling, migration of pre-feature profiles, performance/lighting round-trip, DPI-boundary rejection |
+| `internal/holtek` | Target and Argus cipher vectors, checksums, packet build/decrypt, malformed-packet rejection, 0x83 handshake/key detection/fallback/token echo, write sequence and step errors, cancellation before/after a transfer, table parsing, safety, reference defaults, physical button mapping, unknown-code preservation, slot diffs, action catalog evidence, DPI/polling/lighting encoders, the captured default DPI table, 3200→3300, the four polling rates, all twelve lighting mode/parameter combinations, RGB validation, feature-only write sequences, the full 100–24000 DPI range, and direct USBPcap parsing/decryption of captures 59–75 (high-DPI tables, profile-switch transaction and YO-YO/Marbles payloads) |
+| `internal/store` | Schema/version guard, atomic writes, create/save/rename/duplicate/delete/reset, last-profile guard, import/export, backup/restore, theme persistence, journal replacement, legacy profile field handling, migration of pre-feature profiles, performance/lighting round-trip, high-DPI range-crossing preservation |
 | `internal/usb` | USBFS struct sizes, descriptor parsing of the captured target blob, interface/endpoint helpers, sysfs HID report-descriptor lookup |
 | `internal/device` | Mock scan, automatic selection only for one device, multiple-device selection, verification cache, disconnect/reconnect invalidation, gates, write failure propagation, polling cancellation, read-only feature-report and handshake-probe gates, hardware/short/valid response decoding, mock no-bytes behaviour, feature-write gate and validation |
 | `internal/platform` | KDE/KWin D-Bus bridge selection, property parsing, validation, read-back, double-click config and notification, using a fake command runner |
@@ -256,9 +256,11 @@ test device:
    driver's other blocks. If it fails, capture the vendor's full transaction
    for the same change and compare. The procedure is in
    [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).
-2. **High-DPI range flag.** Capture a vendor change from ≤12,000 to >12,000
-   DPI (or run with its `Distance` setting non-zero) to capture the vendor
-   `0x04`/`0x07` commands. Until then the app blocks crossing 12,000.
+2. **High-DPI range flag.** Captures 59–62 already show vendor changes from
+   ≤12,000 to >12,000 DPI and back with no `0x04`/`0x07` command. The app now
+   supports 100–24,000 DPI and range crossings. A remaining experiment is a
+   capture with the vendor `Distance` setting non-zero to establish when the
+   vendor uses `0x04`/`0x07` at all.
 3. **Vendor handshake delta.** The downloaded vendor application contains an
    `0x8b` step in its handshake routine that no supplied capture shows. A
    capture from a matching firmware would resolve whether it is required.
@@ -297,6 +299,8 @@ exists. Any claim beyond that would violate the project's safety rules.
 - The target key, handshake and full vendor configuration write are known
   from the official-driver captures in `./usbpcap/`; they are not proof that
   this application's reduced single-block or feature-only sequence is accepted
-  by the firmware. The DPI high-range flag command is absent from captures.
+  by the firmware. The captured high-DPI writes use only the standard `0x11`
+  table; the vendor `0x07` high-range flag command is still absent from
+  captures.
 - A mid-sequence failure's effect on the mouse's flash is not known and is
   intentionally reported as unknown.

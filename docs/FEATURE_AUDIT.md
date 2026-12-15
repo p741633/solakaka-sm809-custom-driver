@@ -8,9 +8,11 @@
 > button encodings are capture-derived, partial evidence exists for DPI
 > (`0x11`/`0x10`), lighting (`0x0d`) and polling (`0x01`). Captures 19–58 (see
 > [usb-protocol.md](usb-protocol.md)) add complete polling-rate, DPI and
-> lighting protocols; the corresponding feature writes are implemented in
-> this checkout but have not been hardware-verified. The audit text below is
-> retained as the earlier pre-capture analysis.
+> lighting protocols; captures 59–75 add high-DPI writes up to 24000 DPI,
+> profile-switch transactions and the YO-YO/Marbles parameter evidence. The
+> corresponding feature writes are implemented in this checkout but have not
+> been hardware-verified. The audit text below is retained as the earlier
+> pre-capture analysis.
 
 
 

@@ -118,7 +118,9 @@ func WritePollingRate(ctx context.Context, t Transport, hz int, delay time.Durat
 
 // WriteDPIConfig sends the active-stage, DPI-colour and DPI-table blocks and
 // commits. It does not touch polling, lighting or button tables. The vendor's
-// 0x02 prefix and the uncaptured high-range flag command are not sent; see
+// 0x02 prefix and the still-uncaptured high-range mask command (0x07) are not
+// sent; captures 59-62 show that the official driver writes the full DPI
+// range through this command alone, so the encoder covers 100..24000. See
 // docs/usb-protocol.md.
 func WriteDPIConfig(ctx context.Context, t Transport, cfg DPIConfig, delay time.Duration) error {
 	steps, err := DPISteps(cfg)

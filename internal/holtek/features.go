@@ -4,7 +4,7 @@ import "fmt"
 
 // Configuration values for the DPI, polling-rate and lighting commands that
 // the official Windows driver sends to the target. Command IDs and packet
-// shapes come from USBPcap captures 19-58; the DPI lookup table comes from
+// shapes come from USBPcap captures 19-75; the DPI lookup table comes from
 // the installed vendor application (the same FB1570 key and sensor 3311) and
 // is validated against the captured tables. See docs/usb-protocol.md.
 const (
@@ -15,8 +15,10 @@ const (
 	DPIStep = 100
 	// DPIHighThreshold is the highest DPI value the vendor encoder writes
 	// without the high-range path. Values above it are encoded after halving
-	// and also need a device-side high-range flag that is not present in the
-	// supplied captures (see docs/usb-protocol.md).
+	// the DPI/100 index. Captures 59-62 show the official driver writing
+	// 24000, 16000 and 12000 DPI with only this command and no additional
+	// high-range command; the vendor application's separate 0x07 mask command
+	// remains absent from every capture (see docs/usb-protocol.md).
 	DPIHighThreshold = 12000
 
 	// Lighting parameters are bounded by the official application's sliders.
@@ -78,8 +80,8 @@ var lightingModes = []LightingModeInfo{
 	{ID: 6, Name: "Trailing", UsesLength: true, UsesColorMode: true},
 	{ID: 7, Name: "Drag back and forth", UsesLength: true, UsesColorMode: true},
 	{ID: 8, Name: "Slide", UsesBrightness: true, UsesColorMode: true},
-	{ID: 9, Name: "YO-YO", UsesBrightness: true, UsesLength: true, UsesColorMode: true},
-	{ID: 10, Name: "Marbles", UsesBrightness: true, UsesLength: true},
+	{ID: 9, Name: "YO-YO", UsesBrightness: true, UsesFrequency: true, UsesColorMode: true},
+	{ID: 10, Name: "Marbles", UsesBrightness: true, UsesFrequency: true},
 	{ID: 11, Name: "Flying star", UsesBrightness: true, UsesColorMode: true},
 }
 
@@ -143,8 +145,9 @@ func DefaultLightingConfig() LightingConfig {
 // dpiCodeByStep is the vendor's DPI code table at file offset 0x251e4 of the
 // official application, indexed by DPI/100. Entry 0 is unused by the vendor
 // (it is 0x50); entries 1..120 are the codes for 100..12000 DPI. Values above
-// 12000 are sent after halving the index, with the high-range flag stored
-// outside this table (see docs/usb-protocol.md).
+// 12000 are sent after halving the index. Captures 59-62 confirm that the
+// official driver uses only this table for 12000/16000/24000 DPI; the vendor
+// application's separate high-range mask command (0x07) is not in any capture.
 var dpiCodeByStep = [121]byte{
 	0x50, 0x00, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x09, 0x0a,
 	0x0b, 0x0c, 0x0d, 0x0e, 0x10, 0x11, 0x12, 0x13, 0x14, 0x16,
@@ -196,9 +199,11 @@ func PollingRateFromCode(code byte) (int, error) {
 }
 
 // DPIValueCode encodes one DPI value. Values are supported in 100-DPI steps
-// from 100 to 24000. Values above 12000 use the vendor's halving path; the
-// resulting code is indistinguishable from a lower value by itself, so the
-// device-side high-range flag matters (not captured; see docs).
+// from 100 to 24000. Values above 12000 use the vendor's halving path, which
+// makes the code ambiguous with a lower value (for example 24000 and 12000
+// both produce 0x8f). Captures 59-62 show the official driver writing these
+// values through this command alone, so the application uses it for the full
+// range. There is no configuration read-back with which to resolve the alias.
 func DPIValueCode(dpi int) (byte, error) {
 	if dpi < DPIMin || dpi > DPIMax {
 		return 0, fmt.Errorf("holtek: DPI %d is outside the supported range %d-%d", dpi, DPIMin, DPIMax)
@@ -251,20 +256,6 @@ func ValidateDPIConfig(c DPIConfig) error {
 	for i, rgb := range c.Colors {
 		if err := validateRGB(fmt.Sprintf("DPI stage %d colour", i+1), rgb); err != nil {
 			return err
-		}
-	}
-	return nil
-}
-
-// ValidateDPIConfigTransition blocks a change that would move a stage between
-// the captured low range (<=12000) and the high range (>12000). The vendor
-// encoder halves the code step for high values, and the separate high-range
-// flag command is not present in the supplied captures. Sending such a change
-// without that command would alias the new value to a lower one.
-func ValidateDPIConfigTransition(prev, next DPIConfig) error {
-	for i := 0; i < NumDPIStages; i++ {
-		if (prev.Stages[i] > DPIHighThreshold) != (next.Stages[i] > DPIHighThreshold) {
-			return fmt.Errorf("holtek: DPI stage %d cannot change from %d to %d: crossing the 12000 DPI boundary requires the uncaptured high-range flag command", i+1, prev.Stages[i], next.Stages[i])
 		}
 	}
 	return nil
@@ -398,10 +389,10 @@ func LightingPayload(c LightingConfig) [3]byte {
 			loop = 1
 		}
 		p1, p2 = byte(c.Brightness), loop
-	case 9: // YO-YO: low nibble colour, high nibble inverted length
-		p1, p2 = byte(c.Brightness), colorMode|byte((LightingLengthMax-c.Length)<<4)
-	case 10: // Marbles: inverted length in byte 2, no colour mode
-		p1, p2 = byte(c.Brightness), byte(LightingLengthMax-c.Length)
+	case 9: // YO-YO: low nibble colour, high nibble inverted speed (frequency)
+		p1, p2 = byte(c.Brightness), colorMode|byte((LightingFrequencyMax-c.Frequency)<<4)
+	case 10: // Marbles: inverted speed (frequency) in byte 2, no colour mode
+		p1, p2 = byte(c.Brightness), byte(LightingFrequencyMax-c.Frequency)
 	case 11: // Flying star
 		p1, p2 = byte(c.Brightness), colorMode
 	default:

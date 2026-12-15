@@ -186,11 +186,13 @@ summary:
 - Capture 18 (DPI 3200→3300) changed one byte of the 0x11 block (`0x26`→
   `0x27`) and the 0x11 header argument (`03`→`08`). Captures 19–58 and the
   vendor encoder later established the full DPI table, stage count, active
-  stage, stage colours and transaction; see
+  stage, stage colours and transaction; captures 59–62 added the high-DPI
+  values 24000/16000/12000 and showed they use no extra command; see
   [usb-protocol.md](usb-protocol.md).
 - Captures 03 and 17 showed the 0x0d lighting payload changing with the mode
   label. Captures 33–58 later established all twelve modes and their
-  parameters, the fixed RGB command and the colour blocks; see
+  parameters, the fixed RGB command and the colour blocks; captures 65–75
+  established that YO-YO and Marbles use the speed/pulsation field; see
   [usb-protocol.md](usb-protocol.md).
 - Capture 02 correlated the 0x01 argument with 1000/500 Hz. Captures 22–25
   later established all four rates (125/250/500/1000 Hz).
@@ -201,7 +203,7 @@ These captures are protocol evidence, not physical verification of the
 application's write path. The 0x83/GET_REPORT handshake was physically
 performed and confirmed the cipher key; no configuration write was performed.
 The DPI, polling-rate and lighting editors were added later from captures
-19–58; they are still not physical-write verified.
+19–75; they are still not physical-write verified.
 
 ## 7. OS-level interop checked in the same session
 

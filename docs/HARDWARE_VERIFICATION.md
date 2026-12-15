@@ -10,8 +10,10 @@ Read [`usb-protocol.md`](usb-protocol.md) first. In particular:
 - every write is **transfer completed — unverified**; there is no read-back;
 - the vendor always writes every configuration block, while this application
   sends only the selected feature's blocks plus the `0x08` commit;
-- changing a DPI stage across 12,000 DPI is blocked because the vendor's
-  high-range flag command is not in the captures;
+- captures 59–62 show high-DPI writes up to 24000 DPI using only the `0x11`
+  table, with no vendor high-range flag command, so the app now supports the
+  full 100–24000 range and range crossings; the exact high-value
+  interpretation still needs a physical check;
 - the lighting cycle palette (`0x10` index 0) is not rewritten by the lighting
   write, so loop-colour modes use the palette already stored on the mouse.
 
@@ -70,14 +72,15 @@ Read [`usb-protocol.md`](usb-protocol.md) first. In particular:
    colours. A value that survives reconnect means the `0x08` commit persisted
    it; the application still reports the result as unverified because it did
    not read it back.
-9. High-DPI range test (do not cross 12,000):
-   - The factory default stage 8 is 22,800 DPI. If the current active value is
-     already above 12,000, change it to another high value such as 16,000 and
-     write. Check the speed.
-   - If moving a stage from ≤12,000 to >12,000 or vice versa is desired, the
-     UI/API will refuse it. That is intentional: the needed vendor high-range
-     flag command is not captured. Record this as a remaining limitation, not
-     as a mouse failure.
+9. High-DPI range test:
+   - The factory default stage 8 is 22,800 DPI. Change a stage to 16,000 and
+     write; check that the cursor speed changes as expected.
+   - Change the same stage from 1,600 to 24,000 and back to 1,600, following
+     captures 59–62. The app now accepts these transitions because the official
+     driver's captured transactions contain no extra high-range command.
+   - Because 12,000 and 24,000 share the same table byte (`0x8f`), also test
+     whether the mouse responds differently at 12,000 and 24,000. Record the
+     result; the protocol has no read-back with which to distinguish them.
 
 ## Polling rate
 
@@ -148,13 +151,11 @@ mode does not transmit.
    `4 - length`.
 8. **Slide**: intensity and loop colour. The wire byte for loop is `01`,
    fixed is `00` (capture 54).
-9. **YO-YO**: intensity, length and loop/fixed colour. The vendor byte packs
-   colour in the low nibble and `4 - length` in the high nibble. Verify both
-   the direction/length and colour. The capture label mentions pulsation; the
-   encoder and captured bytes use the length field. Record which physical
-   parameter changes.
-10. **Marbles**: intensity and length. Verify both. As with YO-YO, the capture
-    label mentions pulsation, but the encoder sends length.
+9. **YO-YO**: intensity, speed/pulsation and loop/fixed colour. The vendor byte
+   packs colour in the low nibble and `4 - pulsation` in the high nibble
+   (captures 65–71). Verify both the speed and colour.
+10. **Marbles**: intensity and speed/pulsation, sent as `4 - pulsation` in
+    data[2] (captures 72–75). Verify both.
 11. **Flying star**: intensity and loop/fixed colour.
 12. After each test, reconnect the mouse and confirm the mode, colour,
     intensity/speed/length and loop setting persist. The result is still

@@ -82,7 +82,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   false,
 			Status:             CapImplementedNotVerified,
-			Note:               "The 0x11 table carries eight one-byte DPI codes. The vendor encoder maps DPI/100 through a 120-entry lookup table and halves the index above 12000. The lookup table was recovered from the installed official application (Data.ini key FB1570, Sensor=3311) and matches the captured default table 0b 12 1b 26 39 4c 8f 88 and capture 18's 3200->3300 change (0x26->0x27). The app writes 0x0b active stage, 0x10 index 1 stage colours, 0x11 table and 0x08 commit. Minimal-write acceptance and the uncaptured high-range flag are not hardware verified.",
+			Note:               "The 0x11 table carries eight one-byte DPI codes. The vendor encoder maps DPI/100 through a 120-entry lookup table and halves the index above 12000. The lookup table was recovered from the installed official application (Data.ini key FB1570, Sensor=3311) and matches the captured default table 0b 12 1b 26 39 4c 8f 88, capture 18's 3200->3300 change (0x26->0x27) and captures 59-62 (24000->0x8f, 16000->0x5f, 12000->0x8f, 1600->0x12). The official driver's high-DPI transactions contain no additional command, so the app supports 100-24000 DPI and permits range crossings. The vendor's 0x07 high-range mask is still absent from every capture and is not sent. The app writes 0x0b active stage, 0x10 index 1 stage colours, 0x11 table and 0x08 commit. Minimal-write acceptance is not hardware verified.",
 		},
 		{
 			Feature:            "DPI stages",
@@ -109,7 +109,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   false,
 			Status:             CapImplementedNotVerified,
-			Note:               "0x0d mode 0 is Off (capture 37 sends 00 00 00). Modes 0-11 and their names come from the vendor UI and all twelve were captured (33-58). The app sends 0x0c fixed colour, 0x0d mode/parameters and 0x08 commit. The vendor writes the full configuration on each action; this app sends only the lighting subset, so minimal-write acceptance needs hardware confirmation.",
+			Note:               "0x0d mode 0 is Off (capture 37 sends 00 00 00). Modes 0-11 and their names come from the vendor UI; all twelve were captured in 33-58 and YO-YO/Marbles were exercised again in 65-75. The app sends 0x0c fixed colour, 0x0d mode/parameters and 0x08 commit. The vendor writes the full configuration on each action; this app sends only the lighting subset, so minimal-write acceptance needs hardware confirmation.",
 		},
 		{
 			Feature:            "RGB",
@@ -127,7 +127,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   false,
 			Status:             CapImplementedNotVerified,
-			Note:               "0x0d data[1..2] are mode-dependent (vendor encoder): brightness 0-255, pulsation 0-4, length 0-4 and loop/fixed colour. Captures 33-58 confirm intensity, pulsation and length changes for Standard, Breathing, Neon, Wave, Key reaction, Trailing, Drag, Slide, YO-YO, Marbles and Flying star. The UI shows only the parameters each mode transmits; modes 9/10 use the length nibble/byte rather than a separate pulsation field.",
+			Note:               "0x0d data[1..2] are mode-dependent (vendor encoder): brightness 0-255, pulsation 0-4, length 0-4 and loop/fixed colour. Captures 33-58 cover all twelve modes; captures 65-75 independently establish that YO-YO (mode 9) and Marbles (mode 10) transmit the speed/pulsation field, not the length field: YO-YO sends its inverted value in the high nibble plus colour mode in the low nibble, Marbles sends the inverted value in data[2]. Capture 65 (Wave with speed 3 -> YO-YO 09 ff 12) and captures 66/68 (slow/fast) confirm the field. The UI now shows Speed for modes 9/10 and no Length control.",
 		},
 		{
 			Feature:            "Polling Rate",
@@ -181,7 +181,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   false,
 			Status:             CapImplementedNotVerified,
-			Note:               "Software profiles are stored locally and switching them writes nothing to the mouse. Captures 19-21 (reset/create/switch profile) show the app rewriting the whole configuration; the 0x02 profile/index argument stays 0x01, so no distinct onboard-profile selector was established. Onboard profile switching is not exposed.",
+			Note:               "Software profiles are stored locally and switching them writes nothing to the mouse. Captures 19-21 (reset/create/switch profile) and 63-64 (profile 1->2->3) show the official application rewriting the whole configuration; the 0x02 profile/index argument stays 0x01 in every capture, so no distinct onboard-profile selector was established. Captures 63/64 change only the active DPI stage (0x0b 06/08). Onboard profile switching is not exposed; sending a profile's settings to the mouse remains an explicit per-feature action.",
 		},
 		{
 			Feature:            "Feature report read (diagnostic)",

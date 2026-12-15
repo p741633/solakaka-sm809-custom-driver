@@ -14,7 +14,7 @@ func TestDPICodesMatchCapturedTables(t *testing.T) {
 	}{
 		{1000, 0x0b}, {1600, 0x12}, {2400, 0x1b}, {3200, 0x26},
 		{3300, 0x27}, {4800, 0x39}, {6400, 0x4c}, {12000, 0x8f},
-		{22800, 0x88},
+		{16000, 0x5f}, {22800, 0x88}, {24000, 0x8f},
 	}
 	for _, tc := range cases {
 		got, err := DPIValueCode(tc.dpi)
@@ -55,6 +55,14 @@ func TestDPICodeCandidatesDocumentHighRangeAlias(t *testing.T) {
 	if got := DPICodeCandidates(0x26); len(got) != 1 || got[0] != 3200 {
 		t.Fatalf("DPI candidates for 0x26 = %v, want [3200]", got)
 	}
+	// Captures 59-61 show the high-range alias directly: 24000 and 12000
+	// share 0x8f, and 16000 shares 0x5f with 8000.
+	if got := DPICodeCandidates(0x8f); len(got) != 2 || got[0] != 12000 || got[1] != 24000 {
+		t.Fatalf("DPI candidates for 0x8f = %v, want [12000 24000]", got)
+	}
+	if got := DPICodeCandidates(0x5f); len(got) != 2 || got[0] != 8000 || got[1] != 16000 {
+		t.Fatalf("DPI candidates for 0x5f = %v, want [8000 16000]", got)
+	}
 }
 
 func TestDPIValidationRejectsUnsupportedValues(t *testing.T) {
@@ -79,22 +87,15 @@ func TestDPIValidationRejectsUnsupportedValues(t *testing.T) {
 	}
 }
 
-func TestDPITransitionBlocksHighRangeCrossing(t *testing.T) {
-	prev := DefaultPerformanceConfig().DPI
-	next := prev
-	next.Stages[7] = 16000 // still above 12000
-	if err := ValidateDPIConfigTransition(prev, next); err != nil {
-		t.Fatalf("same-side high DPI change rejected: %v", err)
-	}
-	next.Stages[7] = 12000
-	if err := ValidateDPIConfigTransition(prev, next); err == nil {
-		t.Fatal("high-to-low crossing was accepted")
-	}
-	low := prev
-	low.Stages[6] = 15000
-	low.Stages[7] = 22800
-	if err := ValidateDPIConfigTransition(prev, low); err == nil {
-		t.Fatal("low-to-high crossing was accepted")
+func TestDPIValidationAcceptsHighValuesAndRangeCrossing(t *testing.T) {
+	// Captures 59-62 change stage 2 between 1500, 24000, 16000, 12000 and
+	// 1600 DPI using only the 0x11 table. The full 100..24000 range is valid.
+	for _, dpi := range []int{1500, 24000, 16000, 12000, 1600} {
+		cfg := DefaultPerformanceConfig().DPI
+		cfg.Stages[1] = dpi
+		if err := ValidateDPIConfig(cfg); err != nil {
+			t.Errorf("captured high-range DPI %d rejected: %v", dpi, err)
+		}
 	}
 }
 
@@ -175,12 +176,21 @@ func TestLightingPayloadMatchesCapturePairs(t *testing.T) {
 		{"slide loop high", func(c *LightingConfig) {
 			c.Mode, c.Brightness, c.LoopColor = 8, 255, true
 		}, [3]byte{0x08, 0xff, 0x01}},
-		{"yoyo high loop long", func(c *LightingConfig) {
-			c.Mode, c.Brightness, c.Length, c.LoopColor = 9, 255, 4, true
+		{"yoyo fast loop high", func(c *LightingConfig) {
+			c.Mode, c.Brightness, c.Frequency, c.LoopColor = 9, 255, 4, true
 		}, [3]byte{0x09, 0xff, 0x02}},
-		{"marbles high long", func(c *LightingConfig) {
-			c.Mode, c.Brightness, c.Length = 10, 255, 4
+		{"yoyo slow fixed high", func(c *LightingConfig) {
+			c.Mode, c.Brightness, c.Frequency, c.LoopColor = 9, 255, 0, false
+		}, [3]byte{0x09, 0xff, 0x40}},
+		{"yoyo freq 3 loop high", func(c *LightingConfig) {
+			c.Mode, c.Brightness, c.Frequency, c.LoopColor = 9, 255, 3, true
+		}, [3]byte{0x09, 0xff, 0x12}},
+		{"marbles fast high", func(c *LightingConfig) {
+			c.Mode, c.Brightness, c.Frequency = 10, 255, 4
 		}, [3]byte{0x0a, 0xff, 0x00}},
+		{"marbles slow high", func(c *LightingConfig) {
+			c.Mode, c.Brightness, c.Frequency = 10, 255, 0
+		}, [3]byte{0x0a, 0xff, 0x04}},
 		{"flying star high loop", func(c *LightingConfig) {
 			c.Mode, c.Brightness, c.LoopColor = 11, 255, true
 		}, [3]byte{0x0b, 0xff, 0x02}},

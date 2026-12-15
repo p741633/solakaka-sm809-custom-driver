@@ -380,8 +380,11 @@ func TestAllViewExposesCapturedFeatureDefaults(t *testing.T) {
 	if all.LightingModes[8].Name != "Slide" || !all.LightingModes[8].UsesBrightness || !all.LightingModes[8].UsesColorMode {
 		t.Fatalf("lighting mode 8 = %+v", all.LightingModes[8])
 	}
-	if all.LightingModes[9].UsesFrequency || !all.LightingModes[9].UsesLength {
+	if !all.LightingModes[9].UsesFrequency || all.LightingModes[9].UsesLength || !all.LightingModes[9].UsesColorMode {
 		t.Fatalf("YO-YO mode capability = %+v", all.LightingModes[9])
+	}
+	if !all.LightingModes[10].UsesFrequency || all.LightingModes[10].UsesLength || all.LightingModes[10].UsesColorMode {
+		t.Fatalf("Marbles mode capability = %+v", all.LightingModes[10])
 	}
 }
 

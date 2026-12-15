@@ -1,6 +1,6 @@
 # SM809 Wired — USBPcap evidence and protocol findings
 
-> Captures 00–18 are analysed here. Captures 19–58 (DPI, polling rate,
+> Captures 00–18 are analysed here. Captures 19–75 (DPI, polling rate,
 > lighting and profile operations) are analysed in [`usb-protocol.md`](usb-protocol.md).
 
 This document is the primary evidence record for the SOLAKAKA SM809 Wired
@@ -321,9 +321,9 @@ configuration and makes no onboard-macro claim.
 | Button table | 01 frames 65–87; 06–16 table diffs | 0x12 index 1–4, 64-byte block, 0x08 commit | Write observed; no read | Implemented for the selected block; unverified result |
 | Physical button→slot | 06–16 | (table edits) | Write observed | Implemented; confidence notes in §5.3 |
 | Button function codes | 04–16 | (table edits) | Write observed | Implemented for the confirmed set; others from Argus |
-| DPI values | 18; `0x11` block | 0x11 index/count + block | Write observed; encoding completed by 19–58 and vendor table | Implemented from 19–58; not hardware verified |
+| DPI values | 18; `0x11` block | 0x11 index/count + block | Write observed; encoding completed by 19–62 and vendor table | Implemented for 100–24000 DPI; not hardware verified |
 | DPI stage colours | 0x10 index 1 changes | 0x10 index/count + block | Write observed; role established by 19–58 | Implemented; not hardware verified |
-| Lighting mode / parameters | 03, 17; `0x0d` | 0x0d + 3 bytes | Write observed; 33–58 establish modes/parameters | Implemented from 33–58; not hardware verified |
+| Lighting mode / parameters | 03, 17; `0x0d` | 0x0d + 3 bytes | Write observed; 33–58 establish modes/parameters, 65–75 the YO-YO/Marbles speed field | Implemented; not hardware verified |
 | Polling rate | 02; `0x01` | 0x01 + 1 byte | Write observed; 22–25 establish all four rates | Implemented from 22–25; not hardware verified |
 | Performance / debounce / sensor | none | none | none | Not implemented |
 | Hardware macros | none | none | none | Not implemented |
@@ -331,11 +331,11 @@ configuration and makes no onboard-macro claim.
 
 ## 7. Unknowns and what additional evidence is needed
 
-Captures 19–58 and [`usb-protocol.md`](usb-protocol.md) resolve the DPI,
+Captures 19–75 and [`usb-protocol.md`](usb-protocol.md) resolve the DPI,
 lighting and polling-rate items below. The list is retained as the 00–18
-record of what was missing at that point. The high-DPI flag, vendor `0x04`,
-vendor `0x8b`, minimal-write acceptance, onboard profiles and read-back
-remain open.
+record of what was missing at that point. The high-DPI flag command, vendor
+`0x04`, vendor `0x8b`, minimal-write acceptance, onboard profiles and
+read-back remain open.
 
 To safely implement more host-side hardware controls, the following evidence
 would be required:
@@ -369,13 +369,13 @@ would be required:
   and the 0x08 commit. It does not send the other configuration blocks or the
   unknown commands. This is the smallest sequence supported by the Argus
   reference's button-table write and by the target captures.
-- Captures 19–58 added the DPI, polling-rate and lighting commands. The
+- Captures 19–75 added the DPI, polling-rate and lighting commands. The
   application now has feature-only writes for those settings, documented in
   [`usb-protocol.md`](usb-protocol.md). They use the same handshake and also
   end with 0x08; they omit unrelated blocks. Their acceptance on the physical
   mouse is not proven.
 - No performance/sensor/debounce or macro bytes are written. The vendor
   high-range flag (0x07), vendor 0x04 and vendor 0x8b commands are absent from
-  all captures and are not sent.
+  all captures, including the high-DPI writes in 59–62, and are not sent.
 - Every result is reported as "transfer completed — unverified"; the mouse
   cannot be read back.

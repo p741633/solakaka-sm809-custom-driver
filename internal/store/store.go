@@ -327,9 +327,6 @@ func (s *Store) SaveProfile(p Profile) (Profile, error) {
 		if s.nameTakenLocked(p.Name, p.ID) {
 			return Profile{}, ErrNameTaken
 		}
-		if err := holtek.ValidateDPIConfigTransition(existing.Performance.DPI, p.Performance.DPI); err != nil {
-			return Profile{}, err
-		}
 		p.CreatedAt = existing.CreatedAt
 		p.UpdatedAt = time.Now().UTC()
 		*existing = p

@@ -478,17 +478,28 @@ func TestSavePreservesPerformanceAndLighting(t *testing.T) {
 	}
 }
 
-func TestSaveBlocksDPIRangeCrossing(t *testing.T) {
+func TestSaveAllowsDPIRangeCrossing(t *testing.T) {
+	// Captures 59-62 show the official driver moving a stage between the
+	// standard and extended ranges. A local profile must be allowed to store
+	// those same configurations.
 	s, _, _ := newTestStore(t)
 	p := s.Snapshot().Profiles[0]
 	p.Performance.DPI.Stages[7] = 12000
-	if _, err := s.SaveProfile(p); err == nil || !strings.Contains(err.Error(), "12000") {
-		t.Fatalf("high-to-low DPI crossing error = %v", err)
+	saved, err := s.SaveProfile(p)
+	if err != nil {
+		t.Fatalf("high-to-low DPI crossing rejected: %v", err)
+	}
+	if saved.Performance.DPI.Stages[7] != 12000 {
+		t.Fatalf("saved DPI stage 8 = %d, want 12000", saved.Performance.DPI.Stages[7])
 	}
 	p = s.Snapshot().Profiles[0]
 	p.Performance.DPI.Stages[6] = 15000
-	if _, err := s.SaveProfile(p); err == nil || !strings.Contains(err.Error(), "12000") {
-		t.Fatalf("low-to-high DPI crossing error = %v", err)
+	saved, err = s.SaveProfile(p)
+	if err != nil {
+		t.Fatalf("low-to-high DPI crossing rejected: %v", err)
+	}
+	if saved.Performance.DPI.Stages[6] != 15000 {
+		t.Fatalf("saved DPI stage 7 = %d, want 15000", saved.Performance.DPI.Stages[6])
 	}
 }
 

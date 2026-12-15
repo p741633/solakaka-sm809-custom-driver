@@ -1,14 +1,16 @@
-# SM809 Wired — USB protocol (captures 19–58)
+# SM809 Wired — USB protocol (captures 19–75)
 
 This document is the protocol record for the SOLAKAKA SM809 Wired
 (`04d9:a09f`, bcdDevice `03.01`, interface 2). It extends
 [`PROTOCOL_CAPTURES.md`](PROTOCOL_CAPTURES.md), which covers captures 00–18,
-with a systematic analysis of captures 19–58.
+with a systematic analysis of captures 19–75. Captures 59–75 were added after
+the first implementation pass: they cover high-DPI values, profile switching
+and YO-YO/Marbles lighting (see §3.1).
 
 The USBPcap files were analysed with TShark 5.0.0. Feature-report traffic was
 decrypted with the target key `FB1570` and the cipher documented in
 [`PROTOCOL_HOLTEK.md`](PROTOCOL_HOLTEK.md). Every 8-byte `SET_REPORT` packet
-in captures 19–58 decrypts with a valid checksum using **`FB1570`**. The
+in captures 19–75 decrypts with a valid checksum using **`FB1570`**. The
 interrupt-OUT blocks are not encrypted.
 
 Where a finding is additionally supported by the installed official Windows
@@ -81,7 +83,7 @@ bytes, and 8 bytes as one 32-byte OUT URB plus 24 zero bytes.
 
 ## 3. Read handshake and transaction order
 
-Every action in captures 19–58 starts with the same handshake:
+Every action in captures 19–75 starts with the same handshake:
 
 | Step | Capture 19 frame | Packet / transfer | Meaning |
 |---:|---:|---|---|
@@ -120,13 +122,55 @@ feature-only transaction is **not established by the captures**; it must be
 verified on hardware. The button-table write already follows the
 handshake/selected-block/commit shape from the Argus reference.
 
+### 3.1 Captures 59–75: high DPI, profile switching and YO-YO/Marbles
+
+All 17 files have the same transaction as captures 19–58: fifteen decrypted
+feature commands in the order
+`83, 03, 02, 01, 0b, 0c, 0d, 10, 10, 11, 12, 12, 12, 12, 08`, and eleven
+interrupt-OUT blocks (two 24-byte colour blocks, one 8-byte DPI block and
+eight 32-byte halves of the four `0x12` blocks). No capture contains `0x07`,
+`0x04` or `0x8b`. The `0x02` argument is `01` in every one. The device is the
+same `04d9:a09f`, bcdDevice `03.01`, interface 2, report 0; the new captures
+enumerate at bus 3, address 2. The many input reports on endpoints `0x81` and
+`0x82` belong to the mouse/keyboard HID interfaces and are unrelated
+configuration traffic. For the target device the only class control requests
+are the 15 `SET_REPORT`s (`wValue 0x0300`, `wIndex 2`, 8 bytes) and the one
+`GET_REPORT` of the same report; there is no feature report on another report
+ID or interface and no vendor-specific control request.
+
+| File | Labelled change | Decrypted commands / OUT blocks |
+|---|---|---|
+| `59-dpi[2]-1500-to-24000[max].pcapng` | DPI stage 2: 1500 → 24000 | `0x11` block `0b 8f 1b 26 39 4c 8f 88`; `0x0b 02`; no `0x07` |
+| `60-dpi[2]-24000[max]-to-16000.pcapng` | DPI stage 2: 24000 → 16000 | `0x11` block `0b 5f 1b 26 39 4c 8f 88` |
+| `61-dpi[2]-16000-to-12000.pcapng` | DPI stage 2: 16000 → 12000 | `0x11` block `0b 8f 1b 26 39 4c 8f 88` (the same byte as 24000) |
+| `62-dpi[2]-16000-to-1600.pcapng` | DPI stage 2: 16000 → 1600 | `0x11` block `0b 12 1b 26 39 4c 8f 88` |
+| `63-change-profile-1-to-2-dpi-1600-to-6400.pcapng` | Profile 1 → 2, DPI 1600 → 6400 | `0x0b 06`; `0x02 01`; full transaction; DPI table `0b 12 …` |
+| `64-change-profile-2-to-3-dpi-6400-to-22800.pcapng` | Profile 2 → 3, DPI 6400 → 22800 | `0x0b 08`; `0x02 01`; full transaction; DPI table `0b 12 …` |
+| `65-lighting-wave-to-yoyo.pcapng` | Wave → YO-YO | `0x0d 09 ff 12`; `0x0c ff 00 00`; `0x0b 02` |
+| `66-lighting-yoyo-intensity[low]-pulsation[slow]-fixcolor[red].pcapng` | YO-YO low, slow, fixed red | `0x0d 09 00 40`; `0x0c ff 00 00` |
+| `67-lighting-yoyo-intensity[high]-pulsation[slow]-fixcolor[red].pcapng` | YO-YO high, slow, fixed red | `0x0d 09 ff 40` |
+| `68-lighting-yoyo-intensity[low]-pulsation[fast]-fixcolor[red].pcapng` | YO-YO low, fast, fixed red | `0x0d 09 00 00` |
+| `69-lighting-yoyo-intensity[high]-pulsation[fast]-loopcolor.pcapng` | YO-YO high, fast, loop colour | `0x0d 09 ff 02` |
+| `70-lighting-yoyo-intensity[high]-pulsation[fast]-fixcolor[red].pcapng` | YO-YO high, fast, fixed red | `0x0d 09 ff 00` |
+| `71-lighting-yoyo-intensity[high]-pulsation[fast]-fixcolor[green].pcapng` | YO-YO fixed colour → green | `0x0c 00 ff 00`; `0x0d 09 ff 00` |
+| `72-lighting-yoyo-to-marbles-intensity[high]-pulsation[fast].pcapng` | YO-YO → Marbles high, fast | `0x0d 0a ff 00`; `0x0c 00 ff 00` |
+| `73-lighting-yoyo-intensity[low]-pulsation[fast].pcapng` | Marbles low, fast (file name says yoyo) | `0x0d 0a 00 00` |
+| `74-lighting-yoyo-intensity[low]-pulsation[slow].pcapng` | Marbles low, slow (file name says yoyo) | `0x0d 0a 00 04` |
+| `75-lighting-yoyo-intensity[high]-pulsation[slow].pcapng` | Marbles high, slow (file name says yoyo) | `0x0d 0a ff 04` |
+
+The `0x11` header stays `11 08 08` (eight stages, 8-byte table). The active
+stage returns to `0x0b 02` for captures 65–75. Captures 63–64 are the only
+profile-switch captures after 19–21; the only configuration byte that changes
+relative to the default transaction is `0x0b` (`06`, then `08`). See §6.2,
+§7.2 and §9 for the conclusions.
+
 ## 4. Command map
 
 | Command | Arguments observed | Meaning | Confidence |
 |---|---|---|---|
 | `0x83` | none (zeros) | read request; answer is read with GET_REPORT | Confirmed |
 | `0x03` | six live token bytes | handshake echo | Confirmed |
-| `0x02` | `01` in every capture | begin/profile prefix; vendor encoder builds it as profile index+1 | Strongly suspected |
+| `0x02` | `01` in every capture 19–75 | begin/profile prefix; still constant across profile switches 63–64 | Confirmed constant; role unconfirmed |
 | `0x01` | `01`,`02`,`04`,`08` | polling rate | Confirmed |
 | `0x0b` | `01`..`08` | active DPI stage, 1-based | Confirmed |
 | `0x0c` | `R G B` | fixed lighting colour | Confirmed |
@@ -137,7 +181,7 @@ handshake/selected-block/commit shape from the Argus reference.
 | `0x08` | `aa cc ee` | commit/persist | Confirmed |
 | `0x8b` | none | exists in the vendor application's handshake routine; **absent from every supplied capture** | Unverified |
 | `0x04` | vendor-only | vendor encoder builds it from a profile field; absent from captures (gated by the vendor `Distance` setting) | Unverified |
-| `0x07` | vendor-only | vendor encoder builds a bitmask of DPI stages above 12000; absent from captures (gated by the vendor `Distance` setting) | Unverified |
+| `0x07` | vendor-only | vendor encoder builds a bitmask of DPI stages above 12000; absent from every capture, including the 24000/16000 DPI captures 59–62 | Unverified |
 
 No captured packet returns a configuration block, button table, DPI value,
 lighting value or polling value. `0x83`/GET_REPORT returns only the six-byte
@@ -151,19 +195,39 @@ captures.
 | Polling rate | `0x01` | data[0] | uint8 | `08`=125, `04`=250, `02`=500, `01`=1000 Hz | captures 22–25; vendor encoder |
 | Active DPI stage | `0x0b` | data[0] | uint8 | 1-based stage, 1..stage count | captures 26–32 (03..08, then 04); capture 19 (02) |
 | DPI stage count | `0x11` | data[0] | uint8 | 1..8 (3 and 8 captured) | captures 01–17 (03), 19–20 and 22–58 (08), 21 (03) |
-| DPI table | `0x11` | data[1]=`08`, OUT block bytes 0..7 | uint8 per stage | DPI/100 through the 120-entry vendor table; values >12000 use the table at `step/2` and require the uncaptured high-range flag | capture 19 default `0b 12 1b 26 39 4c 8f 88`; capture 18 `26`→`27` for 3200→3300 |
+| DPI table | `0x11` | data[1]=`08`, OUT block bytes 0..7 | uint8 per stage | DPI/100 through the 120-entry vendor table; values >12000 use the table at `step/2` | capture 19 default `0b 12 1b 26 39 4c 8f 88`; capture 18 `26`→`27` for 3200→3300; captures 59–62 `24000→8f`, `16000→5f`, `12000→8f`, `1600→12` |
 | DPI stage colours | `0x10` index `01`, length `18` | header data[0]=`01`, data[1]=`18`; OUT block bytes 0..23 | 8 × 3 uint8 RGB | RGB triples, stage 1..8 in order | capture 19 default palette; capture 21 changed stage 2 `00ff00`→`006d0e` |
-| Cycle-colour palette | `0x10` index `00`, length `18` | header data[0]=`00`, data[1]=`18`; OUT block bytes 0..23 | 8 × 3 uint8 RGB | fixed page palette; constant in all captures | every capture 19–58, e.g. 19 frames 71–73 |
+| Cycle-colour palette | `0x10` index `00`, length `18` | header data[0]=`00`, data[1]=`18`; OUT block bytes 0..23 | 8 × 3 uint8 RGB | fixed page palette; constant in all captures | every capture 19–75, e.g. 19 frames 71–73 |
 | Fixed lighting colour | `0x0c` | data[0..2] | 3 × uint8 RGB | R, G, B, 0..255 | captures 47–49 (`ff0000`→`00ff00`→`0000ff`) |
-| Lighting mode | `0x0d` | data[0] | uint8 | 0..11 = Off, Standard, Breathing, Neon, Wave, Key reaction, Trailing, Drag, Slide, YO-YO, Marbles, Flying star | captures 17, 33–58; vendor mode names |
-| Lighting parameter 1 | `0x0d` | data[1] | uint8 | mode-dependent: intensity, pulsation, length, or inverted length | see §7.2 and captures 33–58 |
-| Lighting parameter 2 | `0x0d` | data[2] | uint8 | mode-dependent: colour mode, intensity, inverted length, or packed colour+length | see §7.2 and captures 33–58 |
+| Lighting mode | `0x0d` | data[0] | uint8 | 0..11 = Off, Standard, Breathing, Neon, Wave, Key reaction, Trailing, Drag, Slide, YO-YO, Marbles, Flying star | captures 17, 33–58, 65–75; vendor mode names |
+| Lighting parameter 1 | `0x0d` | data[1] | uint8 | mode-dependent: intensity, pulsation, length, or inverted value | see §7.2 and captures 33–58, 65–75 |
+| Lighting parameter 2 | `0x0d` | data[2] | uint8 | mode-dependent: colour mode, intensity, inverted length, inverted pulsation (high nibble + colour for YO-YO, byte for Marbles) | see §7.2 and captures 33–58, 65–75 |
 | Commit/persist | `0x08` | data[0..2]=`aa cc ee` | 3 bytes | fixed commit | every capture, last command (capture 19 frame 107) |
 | Handshake read request | `0x83` | all data zero | — | 8-byte encrypted packet | every capture, e.g. 19 frame 55 |
 | Handshake token echo | `0x03` | data[0..5]=token | 6 bytes | echoes the GET_REPORT token | every capture, e.g. 19 frame 59; reply frame 58 |
-| Begin/profile prefix | `0x02` | data[0] | uint8 | vendor encoder uses profile index+1; always `01` in captures | captures 19–58; semantics unconfirmed |
-| Button layer | `0x12` | data[0]=index 1..4, data[1]=`40`; two OUT blocks of 32 bytes | 16 × 4 bytes | 4-byte function entries | captures 19–58; per-button captures 04–16 |
-| Vendor high-DPI masks | `0x07` (vendor only) | vendor-defined | uint8 bitmask | bit i set for a DPI stage above 12000 (vendor encoder) | **no capture**; not implemented |
+| Begin/profile prefix | `0x02` | data[0] | uint8 | always `01`; unchanged by profile switches | captures 19–75; semantics unconfirmed |
+| Button layer | `0x12` | data[0]=index 1..4, data[1]=`40`; two OUT blocks of 32 bytes | 16 × 4 bytes | 4-byte function entries | captures 19–75; per-button captures 04–16 |
+| Vendor high-DPI masks | `0x07` (vendor only) | vendor-defined | uint8 bitmask | bit i set for a DPI stage above 12000 (vendor encoder) | **no capture**; not implemented; captures 59–62 high-DPI writes do not send it |
+
+### 4.2 Captures 59–75 feature mapping
+
+Report ID is 0 on interface 2 for every feature command
+(`wValue=0x0300`, `wIndex=2`, 8-byte feature report). "Confirmed" below means
+the byte interpretation is fixed by the captures; it does not mean the
+physical mouse was tested with this application's write.
+
+| Feature | Capture | Command / report ID | Payload changes | Interpretation | Confidence |
+|---|---|---|---|---|---|
+| High DPI value | 59–62 | `0x11`, report 0 | Stage 2 OUT byte: `8f`, `5f`, `8f`, `12` for 24000, 16000, 12000, 1600 | DPI/100 lookup, halved above 12000; full 100–24000 range; no extra command | Confirmed wire bytes; exact device interpretation needs hardware test |
+| DPI stage selection | 59–64 | `0x0b`, report 0 | data[0] `02`, `02`, `02`, `02`, `06`, `08` | 1-based active DPI stage; profile switches 63–64 select the profile's stage | Confirmed |
+| DPI stage count | 59–75 | `0x11` data[0] | `08` in every capture | Stage count 8 | Confirmed |
+| Fixed lighting colour | 65–75 | `0x0c`, report 0 | `ff 00 00` in 65–70, `00 ff 00` in 71–75 | R, G, B | Confirmed |
+| YO-YO effect | 65–71 | `0x0d` mode `09`, report 0 | `09 00 40` (66), `09 ff 40` (67), `09 00 00` (68), `09 ff 02` (69), `09 ff 00` (70, 71) | data[1]=brightness; data[2]=(4−speed)<<4 \| colour mode | Confirmed |
+| Marbles effect | 72–75 | `0x0d` mode `0a`, report 0 | `0a ff 00` (72), `0a 00 00` (73), `0a 00 04` (74), `0a ff 04` (75) | data[1]=brightness; data[2]=4−speed | Confirmed |
+| Profile switching | 63–64 | Full 15-command vendor transaction; `0x02 01` unchanged | Only `0x0b` changes (`06`, `08`); DPI table and all other blocks stay default | Vendor profile switch rewrites the profile configuration; no onboard selector demonstrated | Confirmed transaction; no selector |
+| Profile configuration | 63–64 | Full transaction (`0x02`, `0x01`, `0x0b`, `0x0c`, `0x0d`, `0x10`×2, `0x11`, `0x12`×4, `0x08`) | Complete profile written; only the active stage differs | Profile contents are written as configuration; the mouse has no read-back | Confirmed write; persistence unverified |
+| High-DPI mask | none 59–62 | `0x07` absent | No additional command | Not used by the official driver for the captured high-DPI writes | Confirmed absent; role of 0x07 still unknown |
+| Onboard profile selector | none 19–75 | No such command | `0x02` stays `01` | No selector value demonstrated | Unknown / not demonstrated |
 
 ## 5. Polling rate — `0x01`
 
@@ -240,22 +304,32 @@ The lookup values for steps 1..120 are:
 This table was read from the official Windows application's encoder (file
 offset `0x251e4`); no vendor binary is redistributed by this project. The
 values reproduce every observed pair, including `3200→0x26`,
-`3300→0x27`, `12000→0x8f` and `22800→0x88`. The high path is ambiguous by
-itself: `11400` and `22800` both encode to `0x88`, because 22800 uses
-`step 114` after halving. The vendor application contains a separate command
-that sends an eight-bit "high range" mask (stages above 12000), but that
-command does not appear in any supplied capture and the captured configuration
-sequence does not send it. The application therefore:
+`3300→0x27`, `12000→0x8f` and `22800→0x88`. Captures 59–62 add direct
+evidence for the high path:
 
-- encodes the full range using the vendor table,
-- **blocks changing a stage across the 12000 boundary** (the device-side flag
-  cannot be changed with the captured commands),
-- does not send the uncaptured high-range command.
+| Capture | Stage 2 DPI | Captured `0x11` block |
+|---:|---:|---|
+| 59 | 24000 | `0b 8f 1b 26 39 4c 8f 88` |
+| 60 | 16000 | `0b 5f 1b 26 39 4c 8f 88` |
+| 61 | 12000 | `0b 8f 1b 26 39 4c 8f 88` |
+| 62 | 1600 | `0b 12 1b 26 39 4c 8f 88` |
 
-Physical testing is required before claiming that changing a stage between
-e.g. 22800 and 16000 works. Moving an already-high stage within the high range
-preserves the device-side flag; moving a low stage within the low range does
-too.
+The official driver's 1500→24000 and 16000→1600 transitions use exactly the
+same fifteen commands and eleven OUT blocks as every other action. **No
+`0x07` (or `0x04`) command is sent** in captures 59–62. The vendor
+application's separate high-range mask command therefore does not participate
+in the captured high-DPI transitions, and this application implements the
+full 100–24000 DPI range using the `0x11` table alone, including changes that
+cross the 12000 boundary.
+
+The encoding is still ambiguous by itself: `12000` and `24000` both produce
+`0x8f`, and `8000` and `16000` both produce `0x5f`, because the value above
+12000 is halved before the lookup. A software read of one table byte could
+not distinguish the two, but the firmware offers no configuration read-back,
+so the application does not attempt to. The `0x07` mask remains absent from
+every capture and is not sent. Whether the mouse applies the exact requested
+high value (rather than the aliased low value) must still be checked on
+physical hardware.
 
 ### 6.3 DPI stage colours
 
@@ -295,6 +369,11 @@ blue") change the command exactly as:
 The same command is written by every full configuration sequence, even when
 only lighting mode is changed.
 
+Captures 71–75 repeat this command independently of the mode: the fixed
+colour changes from `ff 00 00` to `00 ff 00` while YO-YO/Marbles are active.
+The RGB bytes are three 0–255 channels, not a packed colour or a per-zone
+array.
+
 ### 7.2 Lighting modes and parameters
 
 Mode names come from the vendor UI (`light_mode_1_text` = Off ... 
@@ -311,8 +390,8 @@ Mode names come from the vendor UI (`light_mode_1_text` = Off ...
 | 6 | Trailing | `4-length` (0 = long) | colour mode | 50–52 |
 | 7 | Drag back and forth | `4-length` | colour mode | 53 |
 | 8 | Slide | intensity | `01` if cycle colour, else `00` | 54 |
-| 9 | YO-YO | intensity | low nibble colour mode (`00`/`02`), high nibble `4-length` | 55 |
-| 10 | Marbles | intensity | `4-length` | 56 |
+| 9 | YO-YO | intensity | low nibble colour mode (`00`/`02`), high nibble `4-pulsation` | 55, 65–72 |
+| 10 | Marbles | intensity | `4-pulsation` | 56, 72–75 |
 | 11 | Flying star | intensity | colour mode | 57 |
 
 The mode/parameter table is the vendor encoder's switch. The vendor UI wiring
@@ -332,20 +411,28 @@ captured values:
   `length long` gives `06 00 00`, capture 52 `loop colour` gives `06 00 02`;
 - capture 54 `slide ... intensity high, loop colour` gives `08 ff 01`;
 - capture 55 `yoyo ... intensity high, pulsation fast, loop colour` gives
-  `09 ff 02`; the encoder puts the inverted length in the high nibble, and
-  the captured value corresponds to length 4 (long). The UI's pulsation
-  slider is not transmitted for YO-YO in this encoder.
+  `09 ff 02`; the encoder puts the inverted pulsation in the high nibble
+  (`4 - 4 = 0`) and the colour mode in the low nibble.
 - capture 56 `marbles ... intensity high, pulsation fast` gives `0a ff 00`;
-  the encoder uses data[2] for inverted length, not pulsation.
+  the encoder uses data[2] for the inverted pulsation (`4 - 4 = 0`).
 - capture 57 `flying star ... intensity high` gives `0b ff 02`.
+- captures 65–75 exercise the pulsation control for YO-YO and Marbles and
+  confirm the field: capture 65 switches Wave (speed 3, brightness 255) to
+  YO-YO and sends `0d 09 ff 12`. The high nibble `1` is `4 - 3`, so YO-YO
+  reads the **pulsation** field, not the hidden length field (which was 2 and
+  would have produced `22`). Captures 66/68 (slow/fast) produce high nibbles
+  `4`/`0`; captures 69–71 show the low nibble and fixed colour; captures
+  72–75 show Marbles sending the same inverted pulsation directly in data[2]:
+  `0a ff 00` (fast high), `0a 00 00` (fast low), `0a 00 04` (slow low),
+  `0a ff 04` (slow high). Files 73–75 are named "yoyo" but their mode byte is
+  `0x0a` (Marbles); the mode byte is authoritative.
 
-Capture labels for YO-YO/Marbles mention pulsation, but the vendor encoder
-and the captured bytes map those modes to the length field. The vendor UI's
-visibility function also shows the pulsation control for those two modes and
-hides the length control, even though the encoder transmits the length field.
-The application follows the encoder (and therefore the wire bytes) and exposes
-only the parameters each mode transmits; this discrepancy should be checked
-on physical hardware.
+In captures 35/36 the Wave pulsation field itself is `0` at the "slow" end and
+`4` at the "fast" end. YO-YO and Marbles therefore transmit `4 - pulsation`.
+The vendor UI exposes the pulsation control for these two modes and hides the
+length control; the wire evidence now agrees with the UI. The application
+shows the speed control for modes 9 and 10 and does not show or send a length
+field for them.
 
 No direction or per-zone field appears in the captured `0x0d` command: it is
 always three data bytes, and the vendor UI's controls are brightness,
@@ -385,27 +472,31 @@ lighting write. Minimal-write acceptance is unverified.
   write. Whether a configuration is visible before the commit is not tested.
 - **`0x02`** — always `01` in every capture. The vendor application builds its
   argument from a profile index field (`profile field 0x14c + 1`). Captures 19
-  (reset), 20 (create profile) and 21 (switch profile) do not change the
-  argument. It is therefore strongly suspected to be a profile/begin prefix,
-  but a distinct onboard profile selector was not demonstrated. This
+  (reset), 20 (create profile), 21 (switch profile), 63 and 64 (profile
+  1→2→3) do not change the argument. It is therefore strongly suspected to be
+  a begin/config prefix, but a distinct onboard profile selector was not
+  demonstrated and the argument is not treated as a selector. This
   application omits `0x02` from feature writes so it does not address an
   unknown profile. This is one of the reasons the feature-only transaction
   remains unverified.
 - **`0x04` and `0x07`** appear in the installed official application's encoder
-  but not in any capture. The application reads its `Distance` setting; with
-  the captured installation (`Distance=0`) those paths are skipped. `0x07` in
+  but not in any capture, including the high-DPI captures 59–62. The
+  application reads its `Distance` setting; with the captured installation
+  (`Distance=0`) those paths are skipped in the vendor application. `0x07` in
   the vendor code builds a mask of DPI stages above the sensor's native range
-  (for sensor 3311, above 12000 DPI). It is not sent by this application. A
-  capture with `Distance!=0` or a controlled high-DPI edit is required before
-  this can be implemented.
+  (for sensor 3311, above 12000 DPI). It is not sent by this application. The
+  24000/16000/12000 DPI captures show that the official driver's observed
+  high-value transitions do not use it; a capture with `Distance!=0` would be
+  needed to establish when the vendor does use it.
 - **`0x8b`** appears in the downloaded vendor application's handshake routine
   but not in any supplied capture. No implementation or claim is made for it.
 - No debounce, lift-off, sleep, sensor, motion, macro or factory-reset command
-  is present in captures 19–58.
+  is present in captures 19–75.
 
 ## 9. Profiles and persistence
 
-Captures 19–21 exercise the vendor software's local profile operations:
+Captures 19–21 and 63–64 exercise the vendor software's local profile
+operations:
 
 - **19 reset profile** — the written configuration is the default state
   (polling 1000, active DPI stage 2, DPI table
@@ -416,23 +507,51 @@ Captures 19–21 exercise the vendor software's local profile operations:
   (500 Hz), lighting `01 ff 02`, DPI colour table with second stage
   `006d0e`, DPI table `1b 26 32 4c 53 4c 8f 88`, header stage count `03`, and
   different button tables.
+- **63 switch profile 1 → 2, DPI 1600 → 6400** — the full transaction is
+  written again; the only changed configuration byte is `0x0b 06` (the
+  profile's active DPI stage). The DPI table stays
+  `0b 12 1b 26 39 4c 8f 88`.
+- **64 switch profile 2 → 3, DPI 6400 → 22800** — again only `0x0b` changes,
+  to `08`; the DPI table and every other block stay the same.
 
-The `0x02` prefix stayed `01` in all three. The captures do not identify an
-onboard profile-selection value; they show local software profiles whose
-contents are written to the device. The mouse itself has no configuration
-read-back. The application's profiles are local, and switching them writes
-nothing until the user explicitly applies a feature or a button table.
+The `0x02` prefix stayed `01` in all five. Captures 63–64 add no command and
+no selector byte: switching the vendor application's profile causes it to
+rewrite the selected profile's configuration, and the captured profiles
+differed only in the active DPI stage. The device protocol therefore still
+has no demonstrated onboard-profile selector or profile-bank index. The
+mouse itself has no configuration read-back. The application's profiles are
+local, and switching them writes nothing until the user explicitly applies a
+feature or a button table. This is why a profile switch cannot be represented
+as a single device command and why the application never rewrites unrelated
+profiles as a side effect of editing one.
+
+The captures demonstrate at least three host profiles (1, 2 and 3), but the
+protocol exposes no profile count or read-back. The application therefore does
+not claim a device-side profile count and imposes no protocol limit on its
+local profiles. A vendor profile switch is one full configuration transaction
+(15 feature commands and 11 OUT blocks), not a single selector command.
+Every captured switch ends with the same `0x08 aa cc ee` commit; there is no
+separate "save profile" command in the protocol.
 
 The `0x08` commit is the only persistence-related command observed. The
 captures stop immediately after the commit; they do not include a power cycle
 or reconnect. Persistence after reconnecting must be verified on hardware.
+
+Lighting (`0x0c`, `0x0d`), DPI (`0x0b`, `0x10`, `0x11`), polling (`0x01`) and
+the button tables all travel in the same full transaction, so the vendor
+application treats them as one profile's configuration. Captures 63–64 switch
+profiles but keep the same lighting and DPI table, so they do not prove
+whether the mouse stores each profile's lighting separately or applies it
+globally; the protocol has no read-back with which to separate the two. The
+application stores all of these fields per local profile and writes only the
+selected feature's blocks when the user applies it.
 
 ## 10. Device response format
 
 - `SET_REPORT` has no data reply; only transfer completion is known.
 - `GET_REPORT` after the `0x83` request returns the eight-byte token reply.
   Its plaintext is `83 <token[0..5]> 00`; the normal checksum is not valid.
-- No other response, acknowledgement or read-back appears in captures 19–58.
+- No other response, acknowledgement or read-back appears in captures 19–75.
 - The application labels every successful feature write as **transfer
   completed — unverified**. A successful USB transfer is not proof that the
   mouse accepted or persisted a value.
@@ -443,15 +562,16 @@ or reconnect. Persistence after reconnecting must be verified on hardware.
 |---|---|---|---|---|
 | Polling rate | 22–25 (all four options) | `0x01` | Confirmed (value map) | feature write implemented; hardware not tested |
 | Active DPI stage | 19, 26–32, 32 | `0x0b` | Confirmed | implemented |
-| DPI value coding | 18 (3200→3300), 19 default table | `0x11` | Confirmed at observed points; full lookup table from vendor app | implemented with high-range restriction |
-| DPI stage count | 01–17, 19–21, 22–58 | `0x11` header data[0] | Confirmed (3/8) | implemented |
+| DPI value coding | 18 (3200→3300), 19 default table, 59–62 (high values) | `0x11` | Confirmed at observed points; full lookup table from vendor app | implemented for the full 100–24000 range; range crossing allowed |
+| DPI stage count | 01–17, 19–21, 22–62, 65–75 | `0x11` header data[0] | Confirmed (3/8) | implemented |
 | DPI stage colours | 19, 21; vendor profile data | `0x10` index 1 | Confirmed block; role strongly suspected | implemented |
 | Cycle palette | all captures constant | `0x10` index 0 | Confirmed constant; editor not evidenced | preserved, not written |
 | Fixed lighting colour | 47–49 | `0x0c` | Confirmed | implemented |
-| Lighting modes and parameters | 17, 33–58 | `0x0d` | Confirmed for captured combinations; vendor switch for all 12 | implemented |
+| Lighting modes and parameters | 17, 33–58, 65–75 | `0x0d` | Confirmed for captured combinations; vendor switch for all 12 | implemented; YO-YO/Marbles use the speed/pulsation field |
 | Commit | every transaction | `0x08 aa cc ee` | Confirmed | used by all writes |
-| Begin/profile prefix | every transaction | `0x02 01` | Strongly suspected | omitted by feature writes |
-| High-DPI range flag | vendor app only | `0x07` (vendor) | Unverified | not implemented; crossing blocked |
+| Begin/profile prefix | every transaction 19–75 | `0x02 01` | Confirmed constant; semantics unconfirmed | omitted by feature writes |
+| High-DPI range flag | vendor app only | `0x07` (vendor) | Unverified; absent from 59–62 | not implemented; high DPI uses the standard table |
+| Profile selector | none; 63–64 still send `0x02 01` | — | No selector demonstrated | local profiles only; no onboard selector |
 | Other vendor commands | vendor app only | `0x04`, `0x8b` | Unverified | not implemented |
 | Configuration read-back | none | — | Absent | not implemented; explicitly reported unavailable |
 
@@ -460,16 +580,22 @@ or reconnect. Persistence after reconnecting must be verified on hardware.
 1. A controlled capture in which the official driver or a USB proxy changes
    one polling-rate, DPI or lighting value and sends only that feature's
    commands, proving whether the minimal transaction is accepted.
-2. A capture with `Distance` set to a non-zero value (or a high-DPI value
-   crossing 12,000) to capture the vendor's `0x04`/`0x07` behaviour.
+2. A capture with `Distance` set to a non-zero value to establish when the
+   vendor's `0x04`/`0x07` commands are used. Captures 59–62 already show
+   that the observed high-DPI writes (up to 24000 DPI) do not use them.
 3. A capture of the vendor handshake that includes `0x8b` if that command is
    required by some firmware revisions.
-4. Physical tests: DPI cursor sensitivity at several stages, DPI +/−
-   behaviour after writing a stage, polling rate measured from evdev, every
-   lighting mode, RGB/brightness/speed/length, and reconnect persistence.
+4. Physical tests: DPI cursor sensitivity at several stages including values
+   above 12000 DPI (and an explicit test of whether 24000 differs from 12000),
+   DPI +/− behaviour after writing a stage, polling rate measured from evdev,
+   every lighting mode, the YO-YO/Marbles speed field, RGB/brightness/length,
+   and reconnect persistence.
 5. A configuration read-back capture, if one exists; none is present in the
    supplied set.
 
 The implementation and test fixtures are in `internal/holtek/features.go`,
 `internal/holtek/feature_writer.go`, `internal/holtek/features_test.go`,
-`internal/store`, `internal/device` and `internal/app`.
+`internal/holtek/capture_test.go`, `internal/store`, `internal/device` and
+`internal/app`. The capture test decrypts the actual USBPcap files in
+`./usbpcap` and compares the captured `0x0d`/`0x11` payloads with the
+implementation.

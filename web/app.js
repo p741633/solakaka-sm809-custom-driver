@@ -304,7 +304,6 @@ function friendlyError(e) {
     case 'not-active-profile': return 'Select that profile before applying it.';
     case 'interface-busy': return 'The mouse is busy in another application. Close it and try again.';
   }
-  if (/crossing the 12000 DPI/i.test(msg)) return 'A DPI stage cannot be moved between the standard and extended ranges.';
   if (/DPI .*outside|must be .* multiple|lighting|performance:/i.test(msg)) return 'One of the settings is out of range.';
   if (/profile name/i.test(msg)) return 'Enter a valid profile name.';
   if (/import|profile file|config version|profile/i.test(msg)) return 'That file is not a valid SM809 profile.';
@@ -1149,7 +1148,7 @@ function renderSlotEditor(box) {
 // ---------------------------------------------------------------------------
 // Performance
 
-const DPI_MIN = 100, DPI_MAX = 24000, DPI_STEP = 100, DPI_HIGH = 12000;
+const DPI_MIN = 100, DPI_MAX = 24000, DPI_STEP = 100;
 
 function rgbHex(rgb) {
   return '#' + rgb.map(v => Math.max(0, Math.min(255, Number(v) || 0)).toString(16).padStart(2, '0')).join('');
@@ -1228,9 +1227,8 @@ function dpiRowsHTML() {
   if (!d) return '';
   const count = Math.max(1, Math.min(8, Number(d.stageCount) || 1));
   const rows = d.stages.slice(0, count).map((v, i) => {
-    const high = Number(v) > DPI_HIGH;
-    const min = high ? DPI_HIGH + DPI_STEP : DPI_MIN;
-    const max = high ? DPI_MAX : DPI_HIGH;
+    const min = DPI_MIN;
+    const max = DPI_MAX;
     const active = Number(d.activeStage) === i + 1;
     return `<div class="dpi-row ${active ? 'active' : ''}">
       <span class="dpi-badge">${i + 1}</span>
@@ -1348,15 +1346,9 @@ function bindPerformance(v) {
 function applyDPIValue(index, raw) {
   const d = dpiConfig();
   if (!d) return;
-  const cur = Number(d.stages[index]);
   const val = Math.round(Number(raw));
   if (!Number.isFinite(val) || val % DPI_STEP !== 0 || val < DPI_MIN || val > DPI_MAX) {
     toast('DPI must be a 100-step value from 100 to 24,000.', true);
-    renderView();
-    return;
-  }
-  if ((cur > DPI_HIGH) !== (val > DPI_HIGH)) {
-    toast('A stage cannot be moved between the standard and extended DPI ranges.', true);
     renderView();
     return;
   }
