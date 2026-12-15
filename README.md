@@ -21,7 +21,7 @@ and lighting through the vendor HID configuration interface (USB interface 2).
 It also provides local profiles, KDE desktop integration and read-only
 diagnostic probes.
 
-**Supported device.** The target is a Holtek `04d9:a09f` mouse with the
+**Supported device.** The target is a **Holtek** `04d9:a09f` mouse with the
 documented three-interface layout and 28-byte configuration HID report
 descriptor. The attached development device reports `E-Signal` /
 `USB Gaming Mouse`, `bcdDevice 03.01`. Other OEM mice share this USB ID, so the
@@ -29,7 +29,7 @@ application verifies the interface layout and report descriptor before
 enabling any write.
 
 **Not supported.** The Beken `04f3:026e` SM809/SM809 Pro protocol is a
-different chip and is never used. Other Holtek `04d9:a09f` firmware layouts
+different chip and is never used. Other **Holtek** `04d9:a09f` firmware layouts
 are rejected by the compatibility gate.
 
 **Verification status.** Device detection, the compatibility gate and the
@@ -92,7 +92,7 @@ identified firmware command. See
   provides optional desktop notifications. `kdialog` provides optional native
   save/open dialogs, and `kconfig` (`kreadconfig6`/`kwriteconfig6`) plus
   systemd's `busctl` provide the optional KDE pointer settings.
-- **Mouse:** a `04d9:a09f` Holtek device with the supported interface layout.
+- **Mouse:** a `04d9:a09f` **Holtek** device with the supported interface layout.
   The bundled udev rule is required for access. No user-group membership is
   needed, and the GUI must not be run with `sudo`.
 
@@ -295,7 +295,7 @@ For logs, diagnostic commands and the full list, see
 - [docs/usb-protocol.md](docs/usb-protocol.md) — USB HID protocol recovered
   from captures 00–92: handshake, DPI, polling, lighting, profiles and open
   questions.
-- [docs/PROTOCOL_HOLTEK.md](docs/PROTOCOL_HOLTEK.md) — Holtek `04d9:a09f`
+- [docs/PROTOCOL_**Holtek**.md](docs/PROTOCOL_**Holtek**.md) — **Holtek** `04d9:a09f`
   cipher, handshake, transaction sequence, button table and action encodings.
 - [docs/PROTOCOL_CAPTURES.md](docs/PROTOCOL_CAPTURES.md) — capture 00–18
   evidence, frame references, byte-level differentials and confidence notes.
@@ -326,11 +326,11 @@ MIT. See [LICENSE](LICENSE) and
 
 The GUI's visual language and reusable assets are adapted from
 [SM809-Control](https://github.com/maxim4ik163/SM809-Control) (MIT). The
-Holtek protocol work is based on the
+**Holtek** protocol work is based on the
 [pcyes-argus-mouse-linux](https://github.com/JConradoN/pcyes-argus-mouse-linux)
 research (MIT). The target cipher key and handshake were recovered from the
 official-driver captures. The WebKitGTK wrapper is the vendored `webview_go`
 project (MIT).
 
-This is independent software and is not affiliated with SOLAKAKA, Holtek,
+This is independent software and is not affiliated with SOLAKAKA, **Holtek**,
 E-Signal, PCYes, the SM809-Control authors or the Argus project authors.
