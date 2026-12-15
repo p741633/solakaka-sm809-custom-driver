@@ -182,10 +182,13 @@ layout issue. Do not use root to force a write.
 
 The firmware cannot be read back. The app cannot capture the current table.
 The first write may overwrite a table the user considers working. The app
-requires an explicit acknowledgement for this reason. A tester who needs to
-preserve the current behavior should first use the vendor Windows software (on
-a separate Windows machine) or avoid writing until the risk is accepted. This
-Linux project itself does **not** use Windows or Wine.
+requires an explicit acknowledgement for this reason at the API boundary; the
+UI sets it when the user chooses **Apply to mouse**. There is no separate
+first-write warning dialog, and the app never claims it read the current table.
+A tester who needs to preserve the current behavior should first use the
+vendor Windows software (on a separate Windows machine) or avoid writing until
+the risk is accepted. This Linux project itself does **not** use Windows or
+Wine.
 
 The least invasive transport test is to write the active button table using
 the captured SM809 factory defaults and then verify that the mouse still

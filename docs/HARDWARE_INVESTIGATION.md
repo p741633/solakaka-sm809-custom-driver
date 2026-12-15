@@ -5,6 +5,12 @@ produced as a normal desktop user (uid 1000) with the udev `uaccess` ACL. No
 root was used, no USB interfaces were detached and no configuration packet
 was written.
 
+This is a dated, read-only record from 2026-12-15. The later capture analysis
+of files 19–92 supplied the protocol evidence for DPI, polling rate and
+lighting (see [usb-protocol.md](usb-protocol.md)); the physical write
+verification status remains as recorded below and in
+[HARDWARE_SUPPORT.md](HARDWARE_SUPPORT.md).
+
 ## 1. Device identification
 
 | Item | Value |
@@ -161,8 +167,9 @@ commit. No configuration was written. Logs from the run:
 
 ![Read-only feature probe response](screenshots/feature-probe.png)
 
-*Headless-browser render of the local Device page during the earlier audit.
-It shows the legacy GET_REPORT-only diagnostic, not the 0x83 handshake.*
+*Headless-browser render of the earlier UI's Device page during the audit. It
+shows the legacy GET_REPORT-only diagnostic, not the 0x83 handshake. This
+screenshot predates the current Profiles/Keys/Performance/Lighting UI.*
 
 ## 5. What was not sent
 
@@ -234,6 +241,8 @@ host pointer setting; it says nothing about mouse firmware DPI.
 - No firmware flashing, no factory reset, no guessed memory writes.
 - No unrelated USB devices included in the report.
 
-The remaining unknown is the configuration-write protocol for DPI, lighting,
-polling rate and debounce. The evidence and the next capture steps
-are recorded above and in [FEATURE_AUDIT.md](FEATURE_AUDIT.md).
+The configuration-write protocol for DPI, lighting and polling rate was later
+recovered from captures 19–92; the evidence and remaining questions are in
+[usb-protocol.md](usb-protocol.md). Physical write verification is still
+outstanding, and debounce/lift-off remain unidentified. See
+[HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).

@@ -21,7 +21,7 @@
 ## Theme integration
 
 The page follows the system color scheme through `prefers-color-scheme` when
-the setting is **Follow system**. In a normal KDE session WebKitGTK reports
+the setting is **Match system**. In a normal KDE session WebKitGTK reports
 the KDE-preferred scheme, so the light/dark choice follows Plasma. The app
 also offers explicit Dark and Light settings. The theme preference is stored
 in the versioned application store (`settings.theme`), not only in browser
@@ -67,9 +67,10 @@ desktop entry and application identity.
 
 ## What is intentionally absent
 
-- Tray icon and background daemon. The app's only hardware operations are
-  explicit configuration writes; it does not need to run in the tray, and no
-  automatic profile switching is implemented.
+- Tray icon and background daemon. The app's hardware operations are explicit
+  configuration writes plus read-only compatibility and diagnostic probes; it
+  does not need to run in the tray, and no automatic profile switching is
+  implemented.
 - Autostart. There is no background behavior that would justify it.
 - On-screen display, battery widget, software button mode, program rules, text
   typing and program launching. These belonged to the Windows SM809 Pro
@@ -82,14 +83,25 @@ desktop entry and application identity.
 
 The Performance page separates two levels:
 
-- **Mouse firmware**: polling-rate, debounce/sensor values, DPI and lighting.
-  The official-driver captures provide partial command evidence but not a
-  complete safe command set, so the page does not offer value controls.
+- **Mouse firmware**: the polling rate and the DPI stages (values, active
+  stage and indicator colours). These are local profile values that are sent
+  to the mouse only by **Apply to mouse**. The firmware has no configuration
+  read-back, so the result is reported as unverified. Lighting has its own
+  page; the same rule applies there.
 - **KDE/KWin host settings**: pointer acceleration, scroll factor, natural
   scrolling and the global double-click interval. These are real
   Linux desktop settings, applied through KWin's own D-Bus objects and KDE's
   configuration files. They persist in KDE configuration, apply to the
   device while KWin owns it, and are **not stored on the mouse**.
+
+Captures 76–92 show that the vendor utility's move speed, enhance pointer
+precision, scroll speed, scroll-one-page, double-click speed and key response
+controls do not change the USB configuration payload. The application therefore
+provides host equivalents where a KDE/KWin API exists: pointer acceleration,
+the acceleration profile, scroll factor and the global double-click interval.
+Key response and scroll-one-page have no implemented host equivalent, and
+lift-off/distance remains unidentified. These are not presented as mouse
+firmware.
 
 KWin is the compositor that owns libinput on Wayland, so writing KWin's
 properties is the supported path. The application does not write X11
@@ -104,9 +116,12 @@ not per-mouse. The page labels it as a global KDE setting.
 ## Permissions and session
 
 The udev rule uses `TAG+="uaccess"`, the freedesktop/logind way to grant the
-active seat user access to a device node. The app explains how to install and
-reload it. It never invokes `sudo`; a second launch notification is not used
-to bypass permissions.
+active seat user access to a device node; the bundled rule also sets mode
+`0666` on the matching USB and hidraw devices. The **Device** dialog guides the
+user to install the rule and reconnect the mouse, and
+[INSTALLATION.md](INSTALLATION.md) contains the commands. The app never
+invokes `sudo`; a second launch notification is not used to bypass
+permissions.
 
 The application's `--diagnostics` JSON includes the session type, desktop,
 Plasma/KWin versions, display variables, uid/gid/groups, config/state/data

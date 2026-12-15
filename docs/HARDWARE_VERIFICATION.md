@@ -37,18 +37,21 @@ Read [`usb-protocol.md`](usb-protocol.md) first. In particular:
    # unplug and reconnect
    ```
 
-2. Run as the normal desktop user. Confirm in **Device** that the write gate
-   is `ready`, the descriptor is verified, and the handshake probe reports
-   `FB1570`.
-3. Save a copy of the current profile and export diagnostics:
+2. Run as the normal desktop user. Use the read-only diagnostics to confirm
+   that the write gate is `ready`, the descriptor is verified, and the
+   handshake probe reports `FB1570`:
 
    ```bash
    solakaka-sm809 --diagnostics > /tmp/sm809-before.json
+   solakaka-sm809 --probe-handshake > /tmp/sm809-handshake.json
    ```
 
-   The application's profile store is backed up before every feature write.
-   The mouse's previous configuration cannot be backed up because it cannot
-   be read.
+   The normal **Device** dialog shows the simplified connection state; the
+   compatibility checks and handshake evidence are in the diagnostic JSON.
+3. Save a copy of the current profile. The diagnostics report from step 2 is
+   the reference. The application's profile store is backed up before every
+   feature write. The mouse's previous configuration cannot be backed up
+   because it cannot be read.
 4. Keep the official Windows driver/software available on a separate machine
    as a recovery path. Do not use Wine or the Windows software in this Linux
    process. If a feature write fails mid-sequence, reconnect the mouse and
@@ -57,12 +60,12 @@ Read [`usb-protocol.md`](usb-protocol.md) first. In particular:
 
 ## DPI
 
-1. Open **DPI**. The captured defaults are: 8 stages, active stage 2,
+1. Open **Performance**. The captured defaults are: 8 stages, active stage 2,
    `1000 / 1600 / 2400 / 3200 / 4800 / 6400 / 12000 / 22800` DPI, and eight
    stage colours. The edge labels are 100 and 24,000 DPI in 100 steps.
-2. Set **Active stage** to 2 and **Save profile**. Write **DPI to mouse**.
-   Confirm the warning and read the result. It must say **USB transfer
-   completed — not verified** (or the mock wording in `--mock`).
+2. Set **Active stage** to 2, choose **Save**, then choose **Apply to mouse**.
+   The API result must remain **transfer completed — unverified** (or the mock
+   wording in `--mock`); the UI reports only that the settings were sent.
 3. Move the mouse slowly across the pad. Compare cursor speed with the
    previous known speed. Optionally use an application that reports pointer
    movement (for example a small X/Y capture window) and move the mouse by a
@@ -70,13 +73,14 @@ Read [`usb-protocol.md`](usb-protocol.md) first. In particular:
 4. Press the mouse's DPI +/− buttons. The active stage must cycle among the
    configured stages. Record the active stage indicator LED and compare it
    with the colour in the **DPI** table.
-5. Change one stage value (for example stage 2: 1600 → 1700), save and write.
+5. Change one stage value (for example stage 2: 1600 → 1700), save, and apply
+   it to the mouse.
    Move the mouse and observe the speed change. If the speed changes by the
    expected small amount, the 100-DPI encoder path is working.
-6. Change **Stage count** (for example 8 → 3) and set **Active stage** to a
-   value in the new range. Save and write. Press DPI +/− and check that the
+6. Change the number of stages (for example 8 → 3) and set **Active stage** to
+   a value in the new range. Save and apply. Press DPI +/− and check that the
    cycle respects the stage count. Restore 8 stages afterwards.
-7. Change one stage colour and write. Press DPI +/− until that stage is active
+7. Change one stage colour and apply. Press DPI +/− until that stage is active
    and check the LED colour.
 8. Reconnect the mouse. Recheck the active stage, DPI values, stage count and
    colours. A value that survives reconnect means the `0x08` commit persisted
@@ -84,7 +88,7 @@ Read [`usb-protocol.md`](usb-protocol.md) first. In particular:
    not read it back.
 9. High-DPI range test:
    - The factory default stage 8 is 22,800 DPI. Change a stage to 16,000 and
-     write; check that the cursor speed changes as expected.
+     apply it; check that the cursor speed changes as expected.
    - Change the same stage from 1,600 to 24,000 and back to 1,600, following
      captures 59–62. The app now accepts these transitions because the official
      driver's captured transactions contain no extra high-range command.
@@ -124,9 +128,10 @@ The configured rate is the mouse's reporting rate, not the USB descriptor's
    directly. The reading must be taken while the mouse is moving; an idle
    mouse reports no motion. Kernel/HID coalescing and the surface can affect
    the exact number.
-3. In **Performance** (or the polling select), choose **125 Hz**, save, and
-   write **Polling rate**. Move the mouse continuously and record the measured
-   rate. It should be approximately 125 Hz (not exactly 125 on every sample).
+3. In **Performance**, choose **125 Hz**, save, and choose **Apply to mouse**.
+   The page applies its DPI and polling settings as separate feature
+   transactions. Move the mouse continuously and record the measured rate. It
+   should be approximately 125 Hz (not exactly 125 on every sample).
 4. Repeat for **250**, **500** and **1000 Hz**. The capture-confirmed code
    mapping is `08`, `04`, `02`, `01` respectively. Record the observed rate
    and any deviation.
@@ -142,9 +147,9 @@ The configured rate is the mouse's reporting rate, not the USB descriptor's
 
 ## Lighting
 
-For each mode, use **Lighting** → **Effect**, set the controls shown by the
-UI, **Save profile**, then **Write lighting**. The UI hides parameters that a
-mode does not transmit.
+For each mode, open **Lighting**, choose the effect, set the controls shown by
+the UI, choose **Save**, then choose **Apply to mouse**. The UI hides
+parameters that a mode does not transmit.
 
 1. **Off**: mode 0. Write. All lighting should turn off.
 2. **Standard**:
@@ -189,18 +194,19 @@ double-click speed or key response rewrites the identical profile
 configuration. The application therefore implements host equivalents through
 KDE/KWin and does not send a firmware value.
 
-1. On KDE Plasma, open **Performance → Pointer**.
-2. Change move speed (pointer acceleration) and apply. Confirm the API reports
-   a read-back and that the pointer speed changes. The value is not expected
-   to survive if KDE's own configuration is reset, because it is a host
-   setting.
-3. Toggle pointer acceleration (enhance pointer precision) and apply. Confirm
-   the KWin property is read back.
-4. Change scroll speed and apply. Confirm the KWin `scrollFactor` read-back.
-   The vendor's "Scroll one page" checkbox has no per-device KWin equivalent
-   and is not offered.
-5. Change the global double-click interval and apply. Confirm the
-   `kdeglobals` read-back. This affects all applications, not only the mouse.
+1. On KDE Plasma, open **Performance** and use the **Pointer** panel.
+2. Change move speed (pointer acceleration) and choose **Apply pointer
+   settings**. Confirm the API reports a read-back and that the pointer speed
+   changes. The value is not expected to survive if KDE's own configuration is
+   reset, because it is a host setting.
+3. Toggle pointer acceleration (enhance pointer precision) and choose **Apply
+   pointer settings**. Confirm the KWin property is read back.
+4. Change scroll speed and choose **Apply pointer settings**. Confirm the KWin
+   `scrollFactor` read-back. The vendor's "Scroll one page" checkbox has no
+   per-device KWin equivalent and is not offered.
+5. Change the global double-click interval and choose **Apply pointer
+   settings**. Confirm the `kdeglobals` read-back. This affects all
+   applications, not only the mouse.
 6. Key response (1–100 ms) has no host equivalent here and is not
    implemented. Do not attempt to write it: captures 90–92 provide no USB
    field or command for it.

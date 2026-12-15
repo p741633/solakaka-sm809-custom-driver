@@ -1,5 +1,9 @@
 # Test results — capture 00–92 pass
 
+> Historical test log. The current test inventory and procedures are in
+> [TESTING.md](TESTING.md); the current capability and verification status is
+> in [HARDWARE_SUPPORT.md](HARDWARE_SUPPORT.md).
+
 Date: 2026-12-15
 
 Environment: Linux, Go `go1.24.5 linux/amd64`, TShark 5.0.0 for the capture
@@ -50,7 +54,7 @@ tests also pass as part of `go test ./...`.
 
 ### Physical hardware
 
-None of the configuration writes were run on a physical SM809 Pro in this
+None of the configuration writes were run on a physical SM809 Wired in this
 pass. The following remain **not hardware verified**:
 
 The target was physically reachable and passed the read-only checks in this

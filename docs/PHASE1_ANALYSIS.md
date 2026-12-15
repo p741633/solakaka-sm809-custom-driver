@@ -3,10 +3,12 @@
 > **Later update (2026-12-15):** this earlier repository/GUI analysis is
 > retained for its architecture and Windows-dependency findings. For current
 > protocol facts see [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md) and
-> [PROTOCOL_HOLTEK.md](PROTOCOL_HOLTEK.md). In particular the target key is
-> `FB1570` and the 0x83/GET_REPORT/0x03 handshake is captured. Statements
-> below that refer to `FB1313` describe the state before the 2026-12-15
-> capture analysis.
+> [PROTOCOL_HOLTEK.md](PROTOCOL_HOLTEK.md); the protocol recovered from
+> captures 19–92 is in [usb-protocol.md](usb-protocol.md). In particular the
+> target key is `FB1570` and the 0x83/GET_REPORT/0x03 handshake is captured.
+> Statements below that refer to `FB1313` describe the state before the
+> 2026-12-15 capture analysis. The repository layout below is the original
+> proposal, not the current documentation layout.
 
 
 

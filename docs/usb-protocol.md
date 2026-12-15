@@ -467,7 +467,7 @@ array.
 
 ### 7.2 Lighting modes and parameters
 
-Mode names come from the vendor UI (`light_mode_1_text` = Off ... 
+Mode names come from the vendor UI (`light_mode_1_text` = Off ...
 `light_mode_12_text` = Flying star). The mode byte is `0x00`..`0x0b`:
 
 | Mode | Name | Data[1] | Data[2] | Evidence |
