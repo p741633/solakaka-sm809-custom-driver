@@ -4,10 +4,13 @@ Target family: **SOLAKAKA SM809 Wired**, USB vendor `04d9`, product `a09f`,
 chip family Holtek. The same USB ID is shared by several OEM mice, so the
 application does not rely on the ID or the product string alone.
 
-This file is the source of truth for what the UI may offer. The same matrix is
-rendered in the app on the **Device** page, the **DPI**, **Lighting** and
-**Performance** pages. The Performance page's KDE/KWin controls are OS
-settings and are listed separately in the matrix below.
+This file is the capability and verification record for the build. The matrix
+in `internal/app/capabilities.go` is the machine-readable form returned by
+`--diagnostics` and the loopback API. The GUI exposes the **Profiles**,
+**Keys**, **Performance** and **Lighting** pages plus the **Device** dialog and
+settings; it does not render this full matrix. The **GUI** column below refers
+to the user-facing flow (including explanatory text), and the Performance
+page's KDE/KWin controls are host settings, listed separately.
 
 ## 1. Verified target facts
 
@@ -57,13 +60,13 @@ capture evidence is in [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md).
 |---|---|---|---|---|---|
 | Device detection | yes | yes | yes | **yes** | Enumeration, interface/endpoint layout, `bcdDevice` and interface 0/1 HID report descriptors read from the attached target. |
 | Interface/descriptor compatibility gate | yes | yes | yes | **yes** | The actual interface-2 28-byte report descriptor was read through USBFS and matched the documented descriptor byte-for-byte. |
-| Firmware cipher key / read handshake | yes | yes | yes | **yes** (read handshake) | Target key `FB1570` recovered from the official captures; read-only 0x83/GET_REPORT probe performed on 2026-12-15, state `key-confirmed`. The live token is used, not the captured token. |
+| Firmware cipher key / read handshake | no (CLI/API probe; write preflight) | yes | yes | **yes** (read handshake) | Target key `FB1570` recovered from the official captures; read-only 0x83/GET_REPORT probe performed on 2026-12-15, state `key-confirmed`. The live token is used, not the captured token. The handshake is used automatically by every write; the standalone read-only probe is available through `--probe-handshake` and the API, not as a GUI control. |
 | Physical button → slot mapping | yes | yes | yes | no (capture-derived) | Per-button captures establish the mapping; buttons 4/9 rely on labels plus the untouched block-3 table. The Keys page overlays the selected-button red marker on the embedded SM809 photograph; marker positions follow the official SM809 web driver's numbered button diagram. |
 | Button table write, active block 1 | yes | yes | yes | no | 0x83/GET_REPORT, 0x03 echo, 0x12 index 1, two 32-byte interrupt OUT transfers, 0x08 commit. Not written to the physical mouse in this session. Buttons 12 (Left Click) and 13 (Right Click) are locked in validation. |
 | Other button table blocks 2–4 | no | yes (low-level) | yes (vendor) | no | The vendor writes indices 1–4 but only edits index 1. The app has no layer selector and never writes these blocks; their roles are not fully established. |
-| Read current button table | yes (explanation) | no | no | no | No read-back command exists. The 0x83 handshake returns a token, not the table. |
-| Feature-report diagnostic (GET_REPORT) | yes | yes | yes | **yes** (read transfer only) | The GET_REPORT-only reply is zeros with the target key; the 0x83/GET_REPORT handshake returns the token. Neither is configuration. |
-| Verify write by read-back | no | no | no | no | Every write result is labelled “USB transfer completed — not verified”. |
+| Read current button table | no | no | no | no | No read-back command exists. The 0x83 handshake returns a token, not the table. |
+| Feature-report diagnostic (GET_REPORT) | no (CLI/API) | yes | yes | **yes** (read transfer only) | The GET_REPORT-only reply is zeros with the target key; the 0x83/GET_REPORT handshake returns the token. Neither is configuration. The read-only probes are available through `--read-feature`, `--probe-handshake` and the API, not as a GUI control. |
+| Verify write by read-back | no | no | no | no | The API reports every completed firmware write as **transfer completed — unverified**; the UI reports only that the settings were sent. |
 | DPI values / stages / colours / active stage | yes | yes | yes (captures 19–62 + vendor encoder) | no | 0x11 table (eight codes), 0x0b active stage and 0x10 index 1 stages colours. Encoding and transaction are documented in [usb-protocol.md](usb-protocol.md). Captures 59–62 show the official driver writing up to 24000 DPI with no extra high-range command, so the app supports 100–24000 DPI and range crossings. 8,000 DPI is not directly captured (the vendor table gives it 0x5f, the byte captured for 16,000). 32,000 DPI is not captured, lies outside the vendor table plus halving path, and is rejected. The feature-only write and the exact high-value interpretation are not hardware tested. |
 | DPI switching via firmware button action | yes | yes | yes (captured codes) | no (not exercised) | `07 00 01 00` DPI+ and `07 00 02 00` DPI− observed in captures 15/16. |
 | Lighting On/Off, RGB, effects | yes | yes | yes (captures 33–58, 65–75) | no | All twelve 0x0d modes, per-mode parameters, 0x0c fixed RGB and the 0x10 colour blocks are documented in [usb-protocol.md](usb-protocol.md). Captures 65–75 show YO-YO and Marbles transmit the speed/pulsation field; the app no longer offers a length control for them. The lighting write does not rewrite the cycle palette. Not hardware tested. |
@@ -79,7 +82,8 @@ capture evidence is in [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md).
 | Profile switching | yes | yes (software profiles) | no | no | Software profiles are local and write nothing to the mouse. Captures 63–64 switch the vendor application's profile 1→2→3 with a full configuration write; `0x02` stays `01` and only `0x0b` changes, so no onboard selector command is established. |
 | Factory reset | no | no | no | no | No firmware reset command is identified. Local profile reset is not a factory reset. |
 
-The in-app matrix contains the full list with the requested statuses. Product
+The capability matrix returned by `--diagnostics` and the API contains the full
+list with the requested statuses. Product
 advertising for DPI or RGB lighting on a related OEM mouse is not evidence for
 a command on this firmware.
 
@@ -136,7 +140,8 @@ The write gate opens only when all of these hold:
 
 1. A `04d9:a09f` device is selected.
 2. The current user can read/write its USB device node. The bundled udev rule
-   grants this via `uaccess`; no root GUI is needed.
+   grants this via `uaccess` and also sets mode `0666` on the matching USB and
+   hidraw devices; no root GUI or group membership is needed.
 3. Interface 2 is not bound to a kernel driver and has no IN endpoint.
 4. Interface 2 declares a 28-byte HID report descriptor.
 5. Interface 2 has an OUT endpoint at `0x03` with a max packet of at least 32
@@ -145,8 +150,9 @@ The write gate opens only when all of these hold:
 7. The 28-byte descriptor read from the device matches the documented
    descriptor byte-for-byte.
 
-Failure of a check is shown on the **Device** page with the exact reason. A
-device with a matching VID/PID but a different layout is marked
+Failure of a check is reflected in the **Device** dialog's connection state.
+The exact check names and details are returned by `--diagnostics` and the API.
+A device with a matching VID/PID but a different layout is marked
 `incompatible`; writes remain disabled.
 
 The write function re-scans sysfs and re-checks the descriptor on the same
@@ -234,5 +240,5 @@ mice. For that reason:
 - the app does not identify the device solely by VID/PID;
 - the app checks the interface and report descriptor;
 - the app does not show a “current device table” that it cannot read;
-- the app warns before the first write that the current table cannot be backed
-  up from the mouse.
+- every write requires an explicit **Apply to mouse** action, and the app does
+  not imply that the current table can be backed up from the mouse.

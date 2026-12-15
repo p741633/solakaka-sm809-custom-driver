@@ -1,5 +1,9 @@
 # Implementation summary — capture 00–92 review
 
+> Historical record of the capture 00–92 review. The current implementation
+> and verification status are summarised in [HARDWARE_SUPPORT.md](HARDWARE_SUPPORT.md);
+> the current protocol record is [usb-protocol.md](usb-protocol.md).
+
 Date: 2026-12-15
 
 This pass completed the full audit of the supplied USBPcap files 00–92 and

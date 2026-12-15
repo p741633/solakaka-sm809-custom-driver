@@ -14,7 +14,9 @@
 > USB configuration field (they rewrite the same transaction). The
 > corresponding feature writes are implemented in this checkout but have not
 > been hardware-verified. The audit text below is retained as the earlier
-> pre-capture analysis.
+> pre-capture analysis. Its references to a Device page, DPI page or the old
+> tab layout describe the earlier UI, not the current
+> Profiles/Keys/Performance/Lighting interface.
 
 
 

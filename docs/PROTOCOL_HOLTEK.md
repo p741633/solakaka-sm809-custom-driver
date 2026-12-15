@@ -1,9 +1,11 @@
 # Holtek `04d9:a09f` protocol notes
 
 This file records what is supported by the official Windows driver captures
-(`docs/PROTOCOL_CAPTURES.md`), the USB descriptors measured on the attached
-target, the Argus reference repository and the known-vector tests in this
-project. Unknowns are kept unknown.
+(`docs/PROTOCOL_CAPTURES.md` for 00–18 and `docs/usb-protocol.md` for 19–92),
+the USB descriptors measured on the attached target, the Argus reference
+repository and the known-vector tests in this project. Unknowns are kept
+unknown. The current implementation-level protocol record for DPI, polling
+rate and lighting is `docs/usb-protocol.md`.
 
 ## 1. Device and interfaces
 
@@ -129,9 +131,12 @@ plain 00 aa dd 3b 62 00 00 db    wire 26 1a ad 02 10 dc 2c 5e
 ## 4. Configuration transaction
 
 The official driver writes the whole known configuration on every action.
-The application deliberately emits only the handshake, the selected button
-table block and the commit, because the rest of the configuration cannot be
-read back and must not be overwritten from a guessed state.
+For a button-table write, the application deliberately emits only the
+handshake, the selected button table block and the commit, because the rest of
+the configuration cannot be read back and must not be overwritten from a
+guessed state. The separate DPI, polling and lighting writers use their own
+feature subset and the same commit; they are documented in
+`docs/usb-protocol.md`.
 
 Captured order (capture 01 frame numbers):
 
@@ -166,9 +171,12 @@ The application's low-level `WriteLayer` performs the active block sequence:
 The protocol functions still take a block index because the vendor writes
 indices 1–4; the application itself always uses block 1 (`ActiveButtonBlock`).
 
-It does not send `0x02`, `0x01`, `0x0b`, `0x0c`, `0x0d`, `0x10`, `0x11` or
-the other `0x12` blocks. The unknown commands were not added speculatively.
-There is no automatic retry after a partial sequence.
+The button-table writer does not send `0x02`, `0x01`, `0x0b`, `0x0c`, `0x0d`,
+`0x10`, `0x11` or the other `0x12` blocks. The DPI, polling and lighting
+writers send only the commands for their feature, as listed in
+`docs/usb-protocol.md`; they do not send the `0x02` prefix or unrelated
+blocks. Commands without capture evidence were not added speculatively. There
+is no automatic retry after a partial sequence.
 
 ## 5. Button table
 
@@ -283,29 +291,36 @@ application follows the target capture labels.
 Unknown entries in a profile (for example `0c 00 00 00`, preserved from the
 former Argus layer-2 defaults) are preserved, not interpreted.
 
-## 6. Other configuration commands (partial evidence only)
+## 6. Other configuration commands
 
-The captures show the following commands, but not enough to implement safe
-value editors:
+Captures 00–18 only exposed partial evidence for the commands below. Captures
+19–92 later established enough of the encodings to implement them; the full
+evidence, payload meanings and write sequences are in
+`docs/usb-protocol.md`.
 
-- `0x01 <byte>`: capture 02 (1000 → 500 Hz) uses `01 02`; capture 01 uses
-  `01 01`. Possible polling-rate code, but only two points and no isolated
-  write. **Not implemented.**
-- `0x0d <3 bytes>`: first byte changes with lighting mode (00 off, 01
-  standard, 04 wave, 02 breath); the last two bytes are unknown mode
-  parameters. **Not implemented.**
-- `0x10 <index> <18>`: two 8×RGB colour tables. Index 0 is constant in all
-  captures; index 1 changed without a labelled colour action. **Not
-  implemented.**
-- `0x11 <index> <08>`: eight one-byte values. Capture 18 (3200 → 3300)
-  changed byte 1 from `0x26` to `0x27` and the header index argument from
-  `03` to `08`. The encoding, stage count and complete transaction are not
-  established. **Not implemented.**
-- `0x02 01`, `0x0b 02`, `0x0c ff`: constant in all labelled captures;
-  semantics unknown. **Not sent by this application.**
+- `0x01 <byte>`: polling rate. Captures 22–25 map `08`=125 Hz, `04`=250 Hz,
+  `02`=500 Hz and `01`=1000 Hz. **Implemented** as a feature write.
+- `0x0b <stage>`: active DPI stage, 1-based. **Implemented** with the DPI
+  feature write.
+- `0x0c <R G B>`: fixed lighting colour. **Implemented** with the lighting
+  feature write.
+- `0x0d <mode> <param1> <param2>`: lighting mode and mode-dependent
+  parameters. Captures 33–58 and 65–75 establish all twelve modes, including
+  the YO-YO/Marbles speed field. **Implemented** as a feature write.
+- `0x10 <index> <18>`: two 8×RGB colour tables. Index 0 is the cycle palette,
+  constant in every capture and not rewritten by this application. Index 1 is
+  the eight DPI-stage indicator colours, **implemented** with the DPI write.
+- `0x11 <count> <08>`: DPI stage count and eight one-byte DPI codes. Captures
+  18 and 19–62 plus the vendor encoder establish the encoding; **implemented**
+  for 100–24,000 DPI.
+- `0x02 01`: constant in every captured full transaction; semantics remain
+  unconfirmed. **Not sent** by the feature writes.
 
-The Beken `04f3:026e` SM809-Control commands are a different chip and protocol
-and are not used here.
+The vendor-only `0x04`, `0x07` and `0x8b` identifiers appear in the installed
+vendor application but in no supplied capture. They remain unverified and are
+rejected by the protocol command allow-list. The Beken `04f3:026e`
+SM809-Control commands are a different chip and protocol and are not used
+here.
 
 ## 7. Read-back and limits
 
@@ -314,8 +329,7 @@ capture. The 0x83/GET_REPORT handshake returns only a cipher token. The
 application therefore:
 
 - never treats the handshake as a table or settings read;
-- labels every configuration write "transfer completed; read-back
-  unavailable";
+- labels every configuration write "transfer completed — unverified";
 - stores its own last-written record separately and labels it app-side;
 - backs up local profiles and write records before a write;
 - refuses to claim "applied" or "verified".
@@ -339,10 +353,9 @@ application therefore:
 - The target captures provide the cipher key and handshake evidence; every
   feature-report packet in the action captures decrypts with a valid checksum
   using `FB1570`.
-- The read-only `--probe-handshake` / Device-page probe was added to confirm
-  the key on the attached device without sending 0x03 or any configuration
-  block. See `docs/HARDWARE_INVESTIGATION.md` for the recorded result of the
-  latest run.
+- The read-only `--probe-handshake` CLI/API probe was used to confirm the key
+  on the attached device without sending 0x03 or any configuration block. See
+  `docs/HARDWARE_INVESTIGATION.md` for the recorded result.
 
 ### 8.2 Deliberately not attempted
 
@@ -359,8 +372,8 @@ application therefore:
 
 - The role of the four `0x12` blocks and whether a single-block write leaves
   the other three untouched on the device.
-- Whether the vendor driver's omitted commands (`0x02`, `0x01`, `0x0b`,
-  `0x0c`, `0x0d`) are required for a given firmware revision.
+- Whether the omitted `0x02` prefix or the reduced feature-only transaction is
+  accepted by a given firmware revision.
 - The complete DPI encoding, lighting parameters and polling-rate mapping are
   documented in [usb-protocol.md](usb-protocol.md). Captures 59–62 add
   high-DPI writes (up to 24000 DPI) without any extra range command. The
