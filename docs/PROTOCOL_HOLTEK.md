@@ -1,0 +1,332 @@
+# Holtek `04d9:a09f` protocol notes
+
+This file records what is supported by the official Windows driver captures
+(`docs/PROTOCOL_CAPTURES.md`), the USB descriptors measured on the attached
+target, the Argus reference repository and the known-vector tests in this
+project. Unknowns are kept unknown.
+
+## 1. Device and interfaces
+
+Target: SOLAKAKA SM809 Wired, USB `04d9:a09f`, bcdDevice `03.01`,
+manufacturer `E-Signal`, product `USB Gaming Mouse`.
+
+The attached device is enumerated as:
+
+- a Full-Speed USB device with three HID interfaces;
+- interfaces 0 and 1: ordinary HID, claimed by `usbhid`, with interrupt IN
+  endpoints `0x81` (16-byte) and `0x82` (32-byte);
+- interface 2: vendor HID collection with a 32-byte output report and an
+  8-byte feature report, **no input endpoint**, no kernel driver, and one
+  interrupt OUT endpoint `0x03` (64-byte maximum packet, `bInterval` 4).
+
+Interface 2 expected report descriptor (28 bytes):
+
+```text
+06 00 ff 0a 00 ff a1 01 15 00 26 ff 00 75 08 95 20 09 21 91 02 09 22 95 08 b1 02 c0
+```
+
+The target's HID class descriptor declares a report-descriptor length of 28
+for interface 2. The report-descriptor content can only be read through an
+open USB handle; the application claims interface 2 through USBFS and compares
+the content byte-for-byte before enabling a write. It never detaches
+interfaces 0 or 1.
+
+The kernel does not create a `hidraw` node for interface 2.
+
+## 2. Transfers
+
+### 2.1 Feature reports (8 bytes)
+
+The reference and the target captures use report number 0:
+
+```text
+SET_REPORT  bmRequestType=0x21  bRequest=0x09
+            wValue=0x0300  wIndex=2  wLength=8
+
+GET_REPORT  bmRequestType=0xA1  bRequest=0x01
+            wValue=0x0300  wIndex=2  wLength=8
+```
+
+`wValue` high byte `0x03` means Feature report; the low byte is report ID 0.
+The 8-byte feature payload is exactly the encrypted packet described below.
+The reference waits 30 ms between configurator transfers; the official target
+captures show a similar pace.
+
+### 2.2 Output report (32 bytes, interrupt OUT)
+
+Endpoint `0x03` has a 64-byte maximum packet, but the official driver uses
+32-byte transfers. A 64-byte button table is split into two consecutive
+32-byte OUT reports. Smaller blocks (the 24-byte colour tables and the
+8-byte DPI table) are sent as one 32-byte OUT URB with the remaining bytes
+zero-filled. The block data is not encrypted.
+
+### 2.3 Read handshake (observed in every action capture)
+
+Before a configuration write the driver performs:
+
+```text
+SET_REPORT  packet 83 00 00 00 00 00 00 7c
+GET_REPORT  -> wire 25 28 f5 ff 04 fa f6 ee (target)
+               plaintext 83 02 0f f2 40 00 00 00
+SET_REPORT  packet 03 02 0f f2 40 00 00 b9    (echo of the six token bytes)
+```
+
+The handshake reply has an invalid protocol checksum (its last byte is
+`0x00`). It carries a six-byte token, not configuration data. The vendor
+driver echoes the token with command `0x03`. This is the only "read" traffic
+in the captures; it is not a button-table or settings read-back.
+
+## 3. Packet format and cipher
+
+The 8-byte plaintext packet is:
+
+```text
+[cmd] [d1 d2 d3 d4 d5 d6] [checksum]
+checksum = (0xFF - cmd - d1 - d2 - d3 - d4 - d5 - d6) & 0xFF
+```
+
+The cipher (ported from `argus_proto.py`) is:
+
+1. Permute bytes: `[b5, b4, b7, b6, b1, b0, b3, b2]`.
+2. XOR bytes 1..6 with the six-byte ASCII key.
+3. Treat the 8 bytes as a big-endian 64-bit value and rotate left by 3 bits.
+4. Add (mod 256) `[25 F6 E4 76 47 54 E6 76]` bytewise.
+
+The inverse is implemented for decoding captured responses:
+
+1. Subtract the add constants.
+2. Rotate the 64-bit value right by 3.
+3. XOR bytes 1..6 with the key.
+4. Undo the permutation: `[b5, b4, b7, b6, b1, b0, b3, b2]`.
+
+### 3.1 Keys
+
+- **Target SM809 Wired key: `FB1570`** — recovered from the official driver
+  captures of the attached device. Every 15-packet feature-report sequence in
+  all 18 action captures decrypts with a valid checksum using this key.
+- **Argus reference key: `FB1313`** — the published key for a different
+  `04d9:a09f` firmware build. It decrypts the Argus test vectors but not the
+  target packets. The application uses it only as an explicit probe fallback
+  if the read handshake proves that the device accepts it.
+
+Target-key vectors:
+
+```text
+plain 83 00 00 00 00 00 00 7c    wire 27 27 d5 ff f4 f5 66 76
+plain 03 02 0f f2 40 00 00 b9    wire 25 2d bd ff 00 fa f6 ee
+plain 12 01 40 00 00 00 00 ac    wire 27 2d 55 ff e8 7d 68 76
+plain 08 aa cc ee 00 00 00 93    wire 27 2c 6d 02 40 52 dc d6
+```
+
+Argus-key vectors (kept as an interoperability test, not as target evidence):
+
+```text
+plain 83 00 00 00 00 00 00 7c    wire 27 27 d5 ff e4 e5 7e 76
+plain 03 e7 00 72 40 08 5c ff    wire 65 2b cf e4 e8 e6 ee 76
+plain 00 aa dd 3b 62 00 00 db    wire 26 1a ad 02 10 dc 2c 5e
+```
+
+## 4. Configuration transaction
+
+The official driver writes the whole known configuration on every action.
+The application deliberately emits only the handshake, the selected button
+table block and the commit, because the rest of the configuration cannot be
+read back and must not be overwritten from a guessed state.
+
+Captured order (capture 01 frame numbers):
+
+```text
+37       0x83 read request
+39-40    GET_REPORT token
+41       0x03 token echo
+43       0x02 01
+45       0x01 <01 or 02>          (hypothesis: polling-rate code)
+47       0x0b 02
+49       0x0c ff
+51       0x0d <3 bytes>           (partial lighting evidence)
+53/55    0x10 index 00, length 18 + 24-byte colour table
+57/59    0x10 index 01, length 18 + 24-byte colour table
+61/63    0x11 index 03 (or 08), length 08 + 8-byte DPI table
+65/67-69 0x12 index 01, length 40 + 64-byte button table
+71/73-75 0x12 index 02, length 40 + 64-byte button table
+77/79-81 0x12 index 03, length 40 + 64-byte button table
+83/85-87 0x12 index 04, length 40 + 64-byte button table
+89       0x08 aa cc ee            (commit)
+```
+
+The application's `WriteLayer` performs:
+
+```text
+0x83 read request -> GET_REPORT -> verify the 0x83 plaintext with the target key
+0x03 echo of the six token bytes
+0x12 <layer> 0x40 -> two 32-byte output transfers with the 64-byte table
+0x08 aa cc ee commit
+```
+
+It does not send `0x02`, `0x01`, `0x0b`, `0x0c`, `0x0d`, `0x10`, `0x11` or
+the other `0x12` blocks. The unknown commands were not added speculatively.
+There is no automatic retry after a partial sequence.
+
+## 5. Button table
+
+### 5.1 Layout
+
+- Four 64-byte blocks are written by the vendor driver with `0x12` indices
+  1–4. Each is 16 entries of 4 bytes.
+- Per-button captures edit only block 1. Blocks 2–4 are unchanged in all
+  available captures. The application exposes "Layer 1" as block 1 and
+  "Layer 2" as block 2; the block 2/3/4 roles are not fully established by
+  the target captures. This is documented in `docs/PROTOCOL_CAPTURES.md`.
+- Each layer is written as a complete 64-byte table. The protocol reference
+  offers no per-entry write.
+
+### 5.2 Physical button → slot mapping (capture-derived)
+
+The official driver's physical button numbers map to the 16 table slots as:
+
+```text
+slot 1  = button 12 (left)      slot 9  = button 4
+slot 2  = button 13 (right)     slot 10 = button 5
+slot 3  = button 14 (middle)    slot 11 = button 6
+slot 4  = button 15 (DPI+)      slot 12 = button 9
+slot 5  = button 16 (DPI−)      slot 13 = button 7
+slot 6  = button 1              slot 14 = button 8
+slot 7  = button 2              slot 15 = button 10
+slot 8  = button 3              slot 16 = button 11
+```
+
+Buttons 1–3, 5–8, 10–16 are supported by direct write differences in their
+own captures. Buttons 4 and 9 are supported by the capture labels and the
+untouched layer-3 table; see `docs/PROTOCOL_CAPTURES.md` §5.3.
+
+### 5.3 Defaults
+
+The application's `ReferenceDefaultLayer` tables are the **Argus reference**
+defaults. They are not a read-back of this mouse and not the SM809 Wired
+factory layout (the target's captured tables differ). The UI labels them
+"reference defaults" and the mouse cannot be read back to check them.
+
+### 5.4 Button function encodings
+
+The following codes were linked to concrete target captures (full list and
+frame references in `docs/PROTOCOL_CAPTURES.md` §5.4):
+
+| Category | 4-byte code | Meaning |
+|---|---|---|
+| Mouse | `01 00 f0 00` | Left click (present in the captured table) |
+| Mouse | `01 00 f1 00` | Right click (present in the captured table) |
+| Mouse | `01 00 f2 00` | Middle click (button 14 capture) |
+| Mouse | `01 00 f4 00` | Forward (button 4 label + untouched layer table) |
+| Mouse | `01 00 f3 00` | Back (button 9 label + untouched layer table) |
+| Keyboard | `00 01 06 00` | Ctrl+C (copy) |
+| Keyboard | `00 01 19 00` | Ctrl+V (paste) |
+| Keyboard | `00 01 04 00` | Ctrl+A (select all) |
+| Keyboard | `00 08 07 00` | Win+D (show desktop) |
+| Keyboard | `00 00 1f 00` … `00 00 25 00` | Captured keyboard usages `2`, `3`, `5`, `6`, `7`, `8` |
+| Media | `03 00 e2 00` | Mute |
+| Media | `03 00 8a 01` | E-mail |
+| Media | `03 00 94 01` | My Computer / file manager |
+| Browser | `03 00 23 02` | Home |
+| Browser | `03 00 2a 02` | Favourites |
+| Browser | `03 00 25 02` | Forward |
+| Browser | `03 00 24 02` | Back |
+| Browser | `03 00 26 02` | Stop |
+| Browser | `03 00 27 02` | Refresh |
+| Browser | `03 00 21 02` | Search |
+| DPI | `07 00 01 00` | DPI + |
+| DPI | `07 00 02 00` | DPI − |
+| Rapid fire | `0a f0 02 00` | One observed rapid-fire form; field semantics not tested |
+
+The rest of the action catalog still comes from the Argus function table and
+is marked as such in the UI tooltips and diagnostics. In particular, the
+Argus and target firmware disagree on the f3/f4 forward/back labels; this
+application follows the target capture labels.
+
+Unknown entries in a profile (such as `0c 00 00 00` in the Argus layer-2
+defaults) are preserved, not interpreted.
+
+## 6. Other configuration commands (partial evidence only)
+
+The captures show the following commands, but not enough to implement safe
+value editors:
+
+- `0x01 <byte>`: capture 02 (1000 → 500 Hz) uses `01 02`; capture 01 uses
+  `01 01`. Possible polling-rate code, but only two points and no isolated
+  write. **Not implemented.**
+- `0x0d <3 bytes>`: first byte changes with lighting mode (00 off, 01
+  standard, 04 wave, 02 breath); the last two bytes are unknown mode
+  parameters. **Not implemented.**
+- `0x10 <index> <18>`: two 8×RGB colour tables. Index 0 is constant in all
+  captures; index 1 changed without a labelled colour action. **Not
+  implemented.**
+- `0x11 <index> <08>`: eight one-byte values. Capture 18 (3200 → 3300)
+  changed byte 1 from `0x26` to `0x27` and the header index argument from
+  `03` to `08`. The encoding, stage count and complete transaction are not
+  established. **Not implemented.**
+- `0x02 01`, `0x0b 02`, `0x0c ff`: constant in all labelled captures;
+  semantics unknown. **Not sent by this application.**
+
+The Beken `04f3:026e` SM809-Control DPI, lighting, polling and macro commands
+are a different chip and protocol and are not used here.
+
+## 7. Read-back and limits
+
+The target firmware has no configuration read-back command in any available
+capture. The 0x83/GET_REPORT handshake returns only a cipher token. The
+application therefore:
+
+- never treats the handshake as a table or settings read;
+- labels every configuration write "transfer completed; read-back
+  unavailable";
+- stores its own last-written record separately and labels it app-side;
+- backs up local profiles and write records before a write;
+- refuses to claim "applied" or "verified".
+
+## 8. Hardware verification status
+
+### 8.1 Physically confirmed (read-only and descriptor level)
+
+- USB enumeration, interface layout, bcdDevice, endpoint layout and the
+  interface 0/1 HID report descriptors were read from the attached device.
+- The interface 2 HID report descriptor was read through USBFS and matched
+  byte-for-byte; it is exactly:
+
+  ```text
+  06 00 ff 0a 00 ff a1 01 15 00 26 ff 00 75 08 95 20
+  09 21 91 02 09 22 95 08 b1 02 c0
+  ```
+
+- A read-only `GET_REPORT` without the 0x83 request returns zeros with the
+  target key. That is not a configuration read.
+- The target captures provide the cipher key and handshake evidence; every
+  feature-report packet in the action captures decrypts with a valid checksum
+  using `FB1570`.
+- The read-only `--probe-handshake` / Device-page probe was added to confirm
+  the key on the attached device without sending 0x03 or any configuration
+  block. See `docs/HARDWARE_INVESTIGATION.md` for the recorded result of the
+  latest run.
+
+### 8.2 Deliberately not attempted
+
+- No button-table write to the physical device was performed in this
+  session. The write path is covered by protocol, sequence and mock tests,
+  but the result cannot be read back from the mouse.
+- No DPI, lighting, polling, performance or factory-reset write was
+  attempted.
+- No firmware flashing or destructive operation exists in this application.
+
+### 8.3 Still unknown
+
+- The role of the four `0x12` blocks and whether a single-block write leaves
+  the other three untouched on the device.
+- Whether the vendor driver's omitted commands (`0x02`, `0x01`, `0x0b`,
+  `0x0c`, `0x0d`) are required for a given firmware revision.
+- The complete DPI encoding, lighting parameters, polling-rate mapping and
+  all performance/sensor settings.
+- The meaning of the eight-byte `0x11` DPI table and the two colour tables.
+- The physical button-to-slot mapping for the layers beyond the active block 1
+  (the mapping itself is derived from the active layer's captures).
+- Onboard macro storage and playback.
+
+See `docs/PROTOCOL_CAPTURES.md` for the full capture evidence, confidence
+levels and the additional captures needed to close each gap.

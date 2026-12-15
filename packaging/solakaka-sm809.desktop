@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=SM809 Control (Wired)
+GenericName=Mouse Configuration
+Comment=Configure the Holtek button tables of a SOLAKAKA SM809 Wired mouse
+Exec=solakaka-sm809
+Icon=solakaka-sm809
+Terminal=false
+Categories=Settings;HardwareSettings;Utility;
+Keywords=mouse;gaming;solakaka;sm809;holtek;hid;buttons;
+StartupNotify=true
+StartupWMClass=Solakaka-sm809

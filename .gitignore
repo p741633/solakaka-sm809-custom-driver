@@ -1,0 +1,16 @@
+# Local build output
+/solakaka-sm809
+/dist/
+*.pkg.tar.*
+/packaging/*.tar.gz
+/packaging/pkg/
+/packaging/src/
+
+# Development references and toolchains (not part of the release)
+/.refs/
+/.toolchain/
+/.scratch/
+/.venv/
+
+# Go build/cache artifacts
+*.test
