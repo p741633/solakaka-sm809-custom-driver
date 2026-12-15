@@ -76,6 +76,18 @@ input[type=text], input[type=number], input[type=search], select, textarea {
   user-select: text;
   min-width: 0;
 }
+/* The fixed 34px height above leaves an 18px content box once the 1px border
+   and 7px vertical padding are subtracted. WebKitGTK draws a select's
+   selected value with its own line box, which is taller than that content
+   box, so the bottom of the label is clipped (and removing line-height does
+   not change it). A select centres its value within the content box itself;
+   keeping the horizontal padding while dropping only the vertical padding
+   preserves the field's size, border and text position and lets the native
+   value use the full 32px inner height. Text inputs keep their padding. */
+select {
+  padding-top: 0;
+  padding-bottom: 0;
+}
 input[type=text]:focus, input[type=number]:focus, input[type=search]:focus, select:focus, textarea:focus { border-color: var(--accent); }
 input[type=number] { width: 100px; }
 fieldset { border: 0; padding: 0; margin: 0; }
