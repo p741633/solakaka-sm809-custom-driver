@@ -6,6 +6,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
 	"testing"
 )
 
@@ -83,6 +86,29 @@ func readUSBPcap(t *testing.T, name string) []usbPacket {
 	return out
 }
 
+// allCaptureFiles lists every USBPcap file in the checkout. Tests iterate this
+// list rather than a hard-coded subset so a new capture cannot be ignored.
+func allCaptureFiles(t *testing.T) []string {
+	t.Helper()
+	dir := filepath.Join("..", "..", "usbpcap")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read capture directory %s: %v", dir, err)
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".pcapng") {
+			continue
+		}
+		names = append(names, entry.Name())
+	}
+	sort.Strings(names)
+	if len(names) == 0 {
+		t.Fatalf("%s contains no USBPcap files", dir)
+	}
+	return names
+}
+
 // featureCommand returns the decrypted 8-byte configuration feature report for
 // a SET_REPORT of report 0 to interface 2. GET_REPORT completions and the
 // interrupt OUT blocks are deliberately not returned here.
@@ -143,6 +169,26 @@ func captureTarget(t *testing.T, name string, packets []usbPacket) []usbPacket {
 type captureTx struct {
 	commands []Packet
 	blocks   [][][]byte // blocks[i] are the OUT blocks sent after commands[i]
+}
+
+// splitTransactions splits the decoded stream at each 0x83 read request.
+// Almost every action capture contains one transaction; captures 19 and 80
+// contain two. Keeping the unit explicit lets the tests prove that both
+// transactions are individually the documented vendor sequence.
+func splitTransactions(tx captureTx) []captureTx {
+	var out []captureTx
+	for i, cmd := range tx.commands {
+		if cmd[0] == CmdReadHandshake {
+			out = append(out, captureTx{})
+		}
+		if len(out) == 0 {
+			continue
+		}
+		last := len(out) - 1
+		out[last].commands = append(out[last].commands, cmd)
+		out[last].blocks = append(out[last].blocks, tx.blocks[i])
+	}
+	return out
 }
 
 func loadCaptureTx(t *testing.T, name string) captureTx {
@@ -374,5 +420,113 @@ func TestCaptures65To75YoyoAndMarbles(t *testing.T) {
 				t.Fatalf("mode %d capability = %+v; captures 66-75 show the frequency control", tc.mode, info)
 			}
 		})
+	}
+}
+
+// TestCapture00IsEnumerationOnly proves that the first capture contains the
+// target's device descriptor but no configuration SET_REPORT. It is therefore
+// not a configuration capture and cannot reveal a read-back command.
+func TestCapture00IsEnumerationOnly(t *testing.T) {
+	const name = "00-initial-config.pcapng"
+	packets := readUSBPcap(t, name)
+	foundTarget := false
+	for _, p := range packets {
+		if p.transfer != usbTransferControl {
+			continue
+		}
+		// A HID SET_REPORT for report 0 on interface 2 is configuration
+		// traffic. Capture 00 should contain none, even undecryptable ones.
+		if len(p.payload) >= 8 && p.payload[0] == 0x21 && p.payload[1] == 0x09 &&
+			le16(p.payload[2:]) == 0x0300 && le16(p.payload[4:]) == 2 {
+			t.Fatalf("%s contains a configuration SET_REPORT", name)
+		}
+		// Device descriptor (bLength 18, bDescriptorType 1) completion.
+		if len(p.payload) >= 18 && p.payload[0] == 0x12 && p.payload[1] == 0x01 {
+			vid := le16(p.payload[8:])
+			pid := le16(p.payload[10:])
+			bcd := le16(p.payload[12:])
+			if vid == VID && pid == PID {
+				foundTarget = true
+				if bcd != 0x0301 {
+					t.Fatalf("target bcdDevice = %#04x, want 0x0301", bcd)
+				}
+			}
+		}
+	}
+	if !foundTarget {
+		t.Fatalf("%s does not enumerate the %04x:%04x target", name, VID, PID)
+	}
+}
+
+// TestAllCaptureTransactionsUseOnlyCapturedCommands iterates every supplied
+// USBPcap file. Every action capture must contain only the 15-command vendor
+// transaction, with the known two-transaction exceptions (19 and 80), and no
+// command identifier outside the captured allow-list. This is the automated
+// replacement for searching captures by hand for 0x04, 0x07 and 0x8b.
+func TestAllCaptureTransactionsUseOnlyCapturedCommands(t *testing.T) {
+	files := allCaptureFiles(t)
+	actionFiles := 0
+	transactions := 0
+	for _, name := range files {
+		if strings.HasPrefix(name, "00-") {
+			continue
+		}
+		actionFiles++
+		tx := loadCaptureTx(t, name)
+		txs := splitTransactions(tx)
+		want := 1
+		if strings.HasPrefix(name, "19-") || strings.HasPrefix(name, "80-") {
+			want = 2
+		}
+		if len(txs) != want {
+			t.Fatalf("%s: got %d transactions, want %d", name, len(txs), want)
+		}
+		for i, sub := range txs {
+			checkVendorTransaction(t, sub)
+			transactions++
+			for _, cmd := range sub.commands {
+				if !IsCapturedCommand(cmd[0]) {
+					t.Fatalf("%s transaction %d: command %#02x is not in the capture allow-list", name, i+1, cmd[0])
+				}
+				switch cmd[0] {
+				case CmdVendorUncaptured04, CmdVendorUncaptured07, CmdVendorUncaptured8B:
+					t.Fatalf("%s transaction %d: unconfirmed vendor command %#02x is present", name, i+1, cmd[0])
+				}
+			}
+		}
+	}
+	if actionFiles != 94 || transactions != 96 {
+		t.Fatalf("audited %d action files and %d transactions, want 94 and 96", actionFiles, transactions)
+	}
+}
+
+// TestCaptures76To92DoNotChangeTheConfigurationPayload compares all vendor
+// Mouse-page captures with capture 76. Captures 76-92 cover move speed,
+// enhance-pointer-precision, reset/apply, scroll speed, scroll-one-page,
+// double-click speed and key response. None changes any feature report or
+// interrupt OUT byte: the vendor utility simply rewrites the full profile
+// configuration. These settings are therefore host/OS-level in the captured
+// utility, not firmware values, and no new vendor command is justified.
+func TestCaptures76To92DoNotChangeTheConfigurationPayload(t *testing.T) {
+	const baselineName = "76-mouse-move-speed-6-to-1[low].pcapng"
+	baselineTxs := splitTransactions(loadCaptureTx(t, baselineName))
+	if len(baselineTxs) != 1 {
+		t.Fatalf("%s: got %d baseline transactions, want 1", baselineName, len(baselineTxs))
+	}
+	baseline := baselineTxs[0]
+	checked := 0
+	for _, name := range allCaptureFiles(t) {
+		if name[:2] < "76" || name[:2] > "92" {
+			continue
+		}
+		checked++
+		for i, tx := range splitTransactions(loadCaptureTx(t, name)) {
+			if !reflect.DeepEqual(tx, baseline) {
+				t.Fatalf("%s transaction %d differs from the capture-76 baseline; a Mouse-page setting reached the USB configuration channel", name, i+1)
+			}
+		}
+	}
+	if checked != 18 {
+		t.Fatalf("checked %d captures in the 76-92 range, want 18 (79 is missing, 12 and 78 are duplicated)", checked)
 	}
 }

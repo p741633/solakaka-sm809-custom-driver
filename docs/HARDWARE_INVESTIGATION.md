@@ -141,6 +141,12 @@ consistent with the token being live device state rather than a constant.
 The application must therefore always echo the token it just read; it does not
 hardcode the captured token.
 
+A later read-only run of the same probe (same day, device now at bus 5/device
+6, sysfs `5-4`) returned wire `25 28 f5 ff 04 fa f6 ee`, plaintext
+`83 02 0f f2 40 00 00 00`, and token `02 0f f2 40 00 00`. Key `FB1570` was
+confirmed again, and the token now matched the capture. The change between
+the two runs is direct evidence that the six-byte token is live device state.
+
 This probe did **not** send the 0x03 token echo, any 0x12 block or the 0x08
 commit. No configuration was written. Logs from the run:
 
@@ -203,7 +209,9 @@ These captures are protocol evidence, not physical verification of the
 application's write path. The 0x83/GET_REPORT handshake was physically
 performed and confirmed the cipher key; no configuration write was performed.
 The DPI, polling-rate and lighting editors were added later from captures
-19–75; they are still not physical-write verified.
+19–92; they are still not physical-write verified. Captures 76–92 show the
+vendor Mouse-page performance controls do not alter the USB configuration,
+so their equivalents remain host-level KDE settings.
 
 ## 7. OS-level interop checked in the same session
 

@@ -19,6 +19,7 @@ const (
 	CapImplementedNotVerified = "Implemented but not hardware verified"
 	CapBackendProtocolUnknown = "Backend implemented, protocol unverified"
 	CapEvidenceOnly           = "Capture evidence only; write not implemented"
+	CapHostSettingUnavailable = "Host-level setting; not implemented in this application"
 	CapUIOnly                 = "UI only"
 	CapUnsupported            = "Unsupported by hardware"
 	CapUnknown                = "Unknown / Requires investigation"
@@ -82,7 +83,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   false,
 			Status:             CapImplementedNotVerified,
-			Note:               "The 0x11 table carries eight one-byte DPI codes. The vendor encoder maps DPI/100 through a 120-entry lookup table and halves the index above 12000. The lookup table was recovered from the installed official application (Data.ini key FB1570, Sensor=3311) and matches the captured default table 0b 12 1b 26 39 4c 8f 88, capture 18's 3200->3300 change (0x26->0x27) and captures 59-62 (24000->0x8f, 16000->0x5f, 12000->0x8f, 1600->0x12). The official driver's high-DPI transactions contain no additional command, so the app supports 100-24000 DPI and permits range crossings. The vendor's 0x07 high-range mask is still absent from every capture and is not sent. The app writes 0x0b active stage, 0x10 index 1 stage colours, 0x11 table and 0x08 commit. Minimal-write acceptance is not hardware verified.",
+			Note:               "The 0x11 table carries eight one-byte DPI codes. The vendor encoder maps DPI/100 through a 120-entry lookup table and halves the index above 12000. The lookup table was recovered from the installed official application (Data.ini key FB1570, Sensor=3311) and matches the captured default table 0b 12 1b 26 39 4c 8f 88, capture 18's 3200->3300 change (0x26->0x27) and captures 59-62 (24000->0x8f, 16000->0x5f, 12000->0x8f, 1600->0x12). The official driver's high-DPI transactions contain no additional command, so the app supports 100-24000 DPI and permits range crossings. 8,000 DPI was not directly captured; the vendor table assigns it 0x5f, the byte captured for 16,000. No capture contains 32,000 DPI, and the vendor table plus its halving path covers at most 24,000, so higher values are rejected. The vendor's 0x07 high-range mask is absent from every capture and is not sent. The app writes 0x0b active stage, 0x10 index 1 stage colours, 0x11 table and 0x08 commit. Minimal-write acceptance is not hardware verified.",
 		},
 		{
 			Feature:            "DPI stages",
@@ -145,7 +146,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   false,
 			Status:             CapImplementedNotVerified,
-			Note:               "Implemented as a KDE Plasma Wayland OS setting through KWin's org.kde.KWin.InputDevice pointerAcceleration property (the same API as Plasma's Mouse KCM). Read-back was verified in this session. It is not sensor DPI and no cursor-movement measurement was made.",
+			Note:               "Implemented as a KDE Plasma Wayland OS setting through KWin's org.kde.KWin.InputDevice pointerAcceleration property (the same API as Plasma's Mouse KCM). Read-back was verified in this session. Captures 76-77 change the vendor Move Speed from 6 to 1 and 1 to 11 and send the unchanged full configuration transaction, so this is a host pointer setting, not a mouse firmware value. It is not sensor DPI and no cursor-movement measurement was made.",
 		},
 		{
 			Feature:            "Scroll Speed",
@@ -154,7 +155,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   false,
 			Status:             CapImplementedNotVerified,
-			Note:               "Implemented as a KDE/KWin per-device scrollFactor OS setting using Plasma's preset values. It is not a mouse firmware command and is not stored on the mouse.",
+			Note:               "Implemented as a KDE/KWin per-device scrollFactor OS setting using Plasma's preset values. Captures 81-82, 84 and 86 change the vendor scroll speed and send the unchanged full configuration transaction, so this is a host setting, not a mouse firmware command and not stored on the mouse.",
 		},
 		{
 			Feature:            "Double Click Speed",
@@ -163,7 +164,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   false,
 			Status:             CapImplementedNotVerified,
-			Note:               "Implemented as the global KDE desktop DoubleClickInterval (kdeglobals, 100-2000 ms) with the org.kde.KGlobalSettings notify signal. It is an OS setting, not firmware debounce.",
+			Note:               "Implemented as the global KDE desktop DoubleClickInterval (kdeglobals, 100-2000 ms) with the org.kde.KGlobalSettings notify signal. Captures 87-89 change the vendor double-click speed with no USB configuration payload change. It is an OS setting, not firmware debounce.",
 		},
 		{
 			Feature:            "Debounce / Key Response",
@@ -172,7 +173,43 @@ func Capabilities() []Capability {
 			Implemented:        false,
 			HardwareVerified:   false,
 			Status:             CapUnknown,
-			Note:               "No debounce or key-response value command is identified. Per-button rapid-fire interval/count exists in the button table and is not a global debounce setting.",
+			Note:               "No debounce or key-response value command is identified. Captures 90-92 change the vendor Key Response from 4 ms to 100 ms and from 100 ms to 1 ms, but every feature report and OUT block remains byte-identical to capture 76; no 1-100 ms value appears on the USB configuration channel. Per-button rapid-fire interval/count exists in the button table and is not a global debounce setting.",
+		},
+		{
+			Feature:            "Enhance pointer precision",
+			GUI:                true,
+			ProtocolIdentified: false,
+			Implemented:        true,
+			HardwareVerified:   false,
+			Status:             CapImplementedNotVerified,
+			Note:               "Implemented as the KDE/KWin pointer-acceleration profile toggle (adaptive versus flat). Captures 78 toggle the vendor's Enhance pointer precision option and send the unchanged full configuration transaction, so it is a host pointer setting and not a mouse firmware value.",
+		},
+		{
+			Feature:            "Scroll one page",
+			GUI:                false,
+			ProtocolIdentified: false,
+			Implemented:        false,
+			HardwareVerified:   false,
+			Status:             CapHostSettingUnavailable,
+			Note:               "The vendor utility's Scroll one page option is covered by captures 83-86; none changes a USB feature report or OUT block. KDE/KWin exposes scrollFactor but no per-device page-scroll toggle, so this host setting is not implemented. It is not a firmware command in the captured protocol.",
+		},
+		{
+			Feature:            "Distance / Lift-off",
+			GUI:                false,
+			ProtocolIdentified: false,
+			Implemented:        false,
+			HardwareVerified:   false,
+			Status:             CapUnknown,
+			Note:               "No capture changes the vendor Distance setting. The vendor application's separate 0x04 routine is gated by Distance and no 0x04 command appears in captures 00-92, so no lift-off value or command is implemented.",
+		},
+		{
+			Feature:            "32,000 DPI",
+			GUI:                false,
+			ProtocolIdentified: false,
+			Implemented:        false,
+			HardwareVerified:   false,
+			Status:             CapUnknown,
+			Note:               "No capture contains 32,000 DPI, and the vendor sensor-3311 encoder table with its above-12,000 halving path covers at most 24,000 DPI. The application rejects values above 24,000 instead of extending the formula without evidence.",
 		},
 		{
 			Feature:            "Profile Switching",

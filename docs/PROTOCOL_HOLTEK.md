@@ -313,7 +313,7 @@ application therefore:
   but the result cannot be read back from the mouse.
 - No DPI, lighting, polling, performance or factory-reset write was
   attempted on the physical target. Those feature writes were implemented
-  later from captures 19–75 (see [usb-protocol.md](usb-protocol.md)) but are
+  later from captures 19–92 (see [usb-protocol.md](usb-protocol.md)) but are
   still not physical-write verified.
 - No firmware flashing or destructive operation exists in this application.
 
@@ -326,8 +326,10 @@ application therefore:
 - The complete DPI encoding, lighting parameters and polling-rate mapping are
   documented in [usb-protocol.md](usb-protocol.md). Captures 59–62 add
   high-DPI writes (up to 24000 DPI) without any extra range command. The
-  vendor 0x07 high-range mask, vendor 0x04 and vendor 0x8b remain uncaptured,
-  and all performance/sensor/debounce settings remain unknown.
+  vendor 0x07 high-range mask, vendor 0x04 and vendor 0x8b remain uncaptured
+  in every file 00–92. Captures 76–92 show that the vendor Mouse-page
+  performance settings do not alter the USB configuration payload; key
+  response and lift-off/distance remain unknown as firmware values.
 - The meaning of the eight-byte `0x11` DPI table and the two colour tables.
 - The physical button-to-slot mapping for the layers beyond the active block 1
   (the mapping itself is derived from the active layer's captures).

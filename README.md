@@ -20,7 +20,9 @@ report descriptor before enabling a write.
 
 The official Windows driver was captured with USBPcap on 2026-12-15. The
 capture analysis is in [`docs/PROTOCOL_CAPTURES.md`](docs/PROTOCOL_CAPTURES.md)
-(00–18) and [`docs/usb-protocol.md`](docs/usb-protocol.md) (19–75). The most
+(00–18) and [`docs/usb-protocol.md`](docs/usb-protocol.md) (19–92). The
+complete per-file inventory (95 files, missing 79, duplicated 12 and 78) is in
+[`docs/CAPTURE_INVENTORY.md`](docs/CAPTURE_INVENTORY.md). The most
 important findings are:
 
 - The target firmware uses cipher key **`FB1570`**, not the Argus reference
@@ -47,6 +49,14 @@ important findings are:
   field (inverted), not the length field. Captures 63–64 switch the vendor
   application's profiles 1→2→3; the protocol still sends `0x02 01` and has no
   demonstrated onboard-profile selector.
+- **Captures 76–92 are a negative result for the vendor Mouse page.** Changing
+  move speed, pointer precision, scroll speed, scroll-one-page, double-click
+  speed or key response never changes a USB feature report or OUT block: every
+  file rewrites the same full profile transaction as capture 76. Those
+  controls are host/OS settings in the captured utility, not mouse firmware.
+  The vendor commands `0x04`, `0x07` and `0x8b` appear in none of the 95
+  supplied files; the protocol layer now rejects any command identifier
+  outside the captured allow-list.
 - No capture contains a configuration read-back, and none contains macro
   upload or playback traffic, so no onboard macro protocol is implemented.
 - The official driver writes every configuration block on every action and
@@ -59,7 +69,9 @@ device with the new probe. It returned the live token
 `02 0f f2 00 00 00` and confirmed key `FB1570`. No `0x03` echo, button-table
 write or other configuration packet was sent. The live token differed from
 the earlier capture in one byte, so the application always echoes the token
-it just read.
+it just read. A later read-only run of the same probe returned
+`02 0f f2 40 00 00` and reconfirmed `FB1570`; in both runs the token was read
+from the device, never hard-coded.
 
 | Feature | Protocol identified | Implemented | Physical hardware verified |
 |---|---|---|---|
@@ -72,7 +84,8 @@ it just read.
 | DPI values / stages / colours | yes (captures 19–62 + vendor table) | **yes** | **no** (write not tested on hardware) |
 | Lighting mode / colour / intensity / speed | yes (captures 33–58, 65–75) | **yes** | **no** |
 | Polling-rate value | yes (captures 22–25) | **yes** | **no** |
-| Performance / debounce / sensor values | no | no | no |
+| Vendor Mouse-page move/scroll/double-click/pointer-precision values | host-only in captures 76–92; no USB field | **yes** via KDE/KWin equivalents | OS-level only |
+| Key response / lift-off / sensor values | no | no | no |
 | KDE pointer/scroll/double-click settings | n/a (host API) | yes | OS-level only |
 
 The normal UI is limited to Profiles, Keys, Performance and Lighting.
@@ -113,7 +126,12 @@ exercised on the physical mouse in this session. A write result is always
   button layers and the action catalog. The **Performance** page edits up to
   eight 100-step DPI stages over the full 100–24,000 DPI range (including
   values above 12,000), the active stage, per-stage indicator colours, the
-  four captured polling rates and the KDE pointer settings. The
+  four captured polling rates and the KDE pointer settings. The KDE controls
+  are explicitly host settings: captures 76–92 show the vendor utility's
+  move speed, pointer precision, scroll speed, scroll-one-page, double-click
+  and key-response controls produce no USB configuration change. The page
+  states that key response, lift-off/distance and 32,000 DPI are not
+  implemented. The
   **Lighting** page offers the twelve captured modes with only the parameters
   each mode transmits, plus colour, brightness and speed; YO-YO and Marbles
   expose the speed control established by captures 65–75. Every firmware
@@ -149,12 +167,17 @@ exercised on the physical mouse in this session. A write result is always
   transaction is not shown in a capture and must be verified on hardware. A
   failed minimal write leaves the device state unknown.
 - **Uncaptured vendor commands (`0x04`, `0x07`, `0x8b`).** They appear in the
-  installed vendor application but not in the supplied captures, including
-  the high-DPI captures 59–62. They are not sent.
+  installed vendor application but in none of the 95 supplied files 00–92,
+  including the high-DPI captures 59–62 and the Mouse-page captures 76–92.
+  The protocol command builders reject every identifier outside the captured
+  allow-list, so they cannot be sent.
 - **Performance/sensor/debounce values.** No sensor, debounce, lift-off,
-  sleep or motion-value command is identified. Mouse speed, scroll speed and
-  double-click speed on the Performance page are KDE OS settings, not
-  firmware.
+  sleep or motion-value command is identified. Mouse speed, pointer
+  precision, scroll speed and double-click speed on the Performance page are
+  KDE OS settings, not firmware. Key response (90–92), scroll one page
+  (83–86) and lift-off/distance have no implemented host or firmware value.
+  32,000 DPI is not demonstrated by any capture and is rejected; the captured
+  vendor table plus its halving path covers at most 24,000 DPI.
 - **Button-table read-back.** No read command exists. The 0x83 handshake
   returns a token, not the table. No "read from mouse" state is shown.
 - **Onboard profile switching and factory reset.** No selector/reset command
@@ -275,8 +298,12 @@ as root.
    and polling rate. **Apply to mouse** sends DPI and polling-rate commands
    (with the captured commit). The KDE pointer speed, scroll speed and
    double-click controls are separate host settings and have their own Apply
-   button; they are not stored in the profile. DPI values from 100 to 24,000
-   in 100-step increments are supported, including changes across 12,000.
+   button; they are not stored in the profile. Captures 76–92 confirm that the
+   vendor utility's equivalent Mouse-page controls are not USB configuration.
+   DPI values from 100 to 24,000 in 100-step increments are supported,
+   including changes across 12,000; 32,000 DPI is not supported by the
+   captured encoder. Key response and lift-off/distance are shown as
+   unavailable rather than guessed.
 4. Open **Lighting**. Choose an effect; the page shows only the controls that
    effect uses (colour, colour cycle, brightness, speed and length). YO-YO and
    Marbles show the speed control (captures 65–75).
@@ -326,6 +353,12 @@ Coverage includes:
   table, 3200→3300, all four polling rates, all twelve lighting mode/parameter
   combinations, RGB changes), validation, the high-DPI boundary rule,
   feature-only write sequences and mock feature transfers.
+- Direct audit of every USBPcap file 00–92: the 00 enumeration-only capture,
+  all 94 action files and 96 vendor transactions, the captured command
+  allow-list (including the absence of 0x04/0x07/0x8b), and byte-for-byte
+  equality of the Mouse-page captures 76–92 with the capture-76 baseline.
+- The protocol command builders refuse any command identifier outside the
+  captured allow-list.
 - Reference table defaults, unknown-entry preservation, primary-click safety,
   physical button mapping, slot diffs and action catalog evidence.
 - Profile create/save/rename/duplicate/delete/reset, last-profile protection,
@@ -374,10 +407,14 @@ More detail: [docs/KDE_WAYLAND.md](docs/KDE_WAYLAND.md).
 - [docs/PROTOCOL_CAPTURES.md](docs/PROTOCOL_CAPTURES.md) — capture inventory,
   frame references, byte-level differentials, evidence matrix, confidence and
   missing evidence.
+- [docs/CAPTURE_INVENTORY.md](docs/CAPTURE_INVENTORY.md) — complete inventory
+  of all 95 USBPcap files 00–92, with missing/duplicate numbers and per-file
+  analysis status.
 - [docs/PROTOCOL_HOLTEK.md](docs/PROTOCOL_HOLTEK.md) — cipher/key, handshake,
   packets, write sequence, table model, button encodings and unknowns.
 - [docs/usb-protocol.md](docs/usb-protocol.md) — DPI, polling-rate and
-  lighting protocol recovered from captures 19–75, with confidence levels.
+  lighting protocol recovered from captures 19–92, the Mouse-page negative
+  result in 76–92, and the protocol evidence matrix.
 - [docs/HARDWARE_VERIFICATION.md](docs/HARDWARE_VERIFICATION.md) — controlled
   test workflow for the physical mouse (DPI, polling rate, lighting and
   persistence).
@@ -393,6 +430,10 @@ More detail: [docs/KDE_WAYLAND.md](docs/KDE_WAYLAND.md).
 - [docs/INSTALL.md](docs/INSTALL.md) — install, update, uninstall and
   troubleshooting.
 - [docs/TESTING.md](docs/TESTING.md) — tests, mocks, physical procedure.
+- [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) — automated results for this
+  pass and the remaining physical-validation work.
+- [docs/IMPLEMENTATION_SUMMARY.md](docs/IMPLEMENTATION_SUMMARY.md) — files and
+  behaviour changed by the capture 00–92 review.
 - [docs/KDE_WAYLAND.md](docs/KDE_WAYLAND.md) — desktop integration and Wayland
   limits.
 

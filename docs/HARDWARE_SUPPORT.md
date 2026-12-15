@@ -64,14 +64,18 @@ capture evidence is in [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md).
 | Read current button table | yes (explanation) | no | no | no | No read-back command exists. The 0x83 handshake returns a token, not the table. |
 | Feature-report diagnostic (GET_REPORT) | yes | yes | yes | **yes** (read transfer only) | The GET_REPORT-only reply is zeros with the target key; the 0x83/GET_REPORT handshake returns the token. Neither is configuration. |
 | Verify write by read-back | no | no | no | no | Every write result is labelled “USB transfer completed — not verified”. |
-| DPI values / stages / colours / active stage | yes | yes | yes (captures 19–62 + vendor encoder) | no | 0x11 table (eight codes), 0x0b active stage and 0x10 index 1 stages colours. Encoding and transaction are documented in [usb-protocol.md](usb-protocol.md). Captures 59–62 show the official driver writing up to 24000 DPI with no extra high-range command, so the app supports 100–24000 DPI and range crossings. The feature-only write and the exact high-value interpretation are not hardware tested. |
+| DPI values / stages / colours / active stage | yes | yes | yes (captures 19–62 + vendor encoder) | no | 0x11 table (eight codes), 0x0b active stage and 0x10 index 1 stages colours. Encoding and transaction are documented in [usb-protocol.md](usb-protocol.md). Captures 59–62 show the official driver writing up to 24000 DPI with no extra high-range command, so the app supports 100–24000 DPI and range crossings. 8,000 DPI is not directly captured (the vendor table gives it 0x5f, the byte captured for 16,000). 32,000 DPI is not captured, lies outside the vendor table plus halving path, and is rejected. The feature-only write and the exact high-value interpretation are not hardware tested. |
 | DPI switching via firmware button action | yes | yes | yes (captured codes) | no (not exercised) | `07 00 01 00` DPI+ and `07 00 02 00` DPI− observed in captures 15/16. |
 | Lighting On/Off, RGB, effects | yes | yes | yes (captures 33–58, 65–75) | no | All twelve 0x0d modes, per-mode parameters, 0x0c fixed RGB and the 0x10 colour blocks are documented in [usb-protocol.md](usb-protocol.md). Captures 65–75 show YO-YO and Marbles transmit the speed/pulsation field; the app no longer offers a length control for them. The lighting write does not rewrite the cycle palette. Not hardware tested. |
 | Polling-rate value | yes | yes | yes (captures 22–25) | no | 0x01 argument 08=125 Hz, 04=250 Hz, 02=500 Hz, 01=1000 Hz. Four rates only; the feature-only write is not hardware tested. Polling cycle/+/- remain button actions. |
-| Debounce / key response | yes (explanation) | no | none | no | No debounce command is identified. Per-button rapid fire is not a global debounce setting. |
-| Mouse speed (OS pointer acceleration) | yes | yes | n/a (OS) | no (not firmware) | KDE/KWin `pointerAcceleration` per-device property via D-Bus. |
-| Scroll speed (OS) | yes | yes | n/a (OS) | no (not firmware) | KDE/KWin `scrollFactor` per-device property using Plasma's presets. |
-| Double-click speed (OS) | yes | yes | n/a (OS) | no (not firmware) | Global KDE `DoubleClickInterval` in `kdeglobals`; 100–2000 ms. |
+| Debounce / key response | yes (explanation) | no | none | no | No debounce or key-response command is identified. Captures 90–92 change the vendor Key Response (4→100 ms, 100→1 ms, 1→4 ms) while every feature report and OUT block remains byte-identical to capture 76. Per-button rapid fire is not a global debounce setting. |
+| Mouse move speed (OS pointer acceleration) | yes | yes | n/a (OS) | no (not firmware) | KDE/KWin `pointerAcceleration` per-device property via D-Bus. Captures 76–77 change the vendor Move Speed (6→1, 1→11) with no USB payload change. |
+| Enhance pointer precision (OS) | yes | yes | n/a (OS) | no (not firmware) | KDE/KWin pointer-acceleration profile toggle. Captures 78 toggle the vendor control with no USB payload change. |
+| Scroll speed (OS) | yes | yes | n/a (OS) | no (not firmware) | KDE/KWin `scrollFactor` per-device property using Plasma's presets. Captures 81–82, 84 and 86 change the vendor scroll speed with no USB payload change. |
+| Scroll one page | yes (explanation) | no | n/a (host) | no (not firmware) | Captures 83–86 toggle the vendor control with no USB payload change. KWin exposes no per-device page-scroll equivalent, so this host setting is not implemented. |
+| Double-click speed (OS) | yes | yes | n/a (OS) | no (not firmware) | Global KDE `DoubleClickInterval` in `kdeglobals`; 100–2000 ms. Captures 87–89 change the vendor double-click speed with no USB payload change. |
+| Distance / lift-off | yes (explanation) | no | none | no | No capture changes the vendor `Distance` setting. The vendor 0x04 routine is gated by it and no 0x04 command appears in 00–92. |
+| 32,000 DPI | no | no | none | no | Not demonstrated by any capture and outside the vendor sensor-3311 lookup table plus halving path; the app rejects values above 24,000. |
 | Profile switching | yes | yes (software profiles) | no | no | Software profiles are local and write nothing to the mouse. Captures 63–64 switch the vendor application's profile 1→2→3 with a full configuration write; `0x02` stays `01` and only `0x0b` changes, so no onboard selector command is established. |
 | Factory reset | no | no | no | no | No firmware reset command is identified. Local profile reset is not a factory reset. |
 
@@ -177,19 +181,23 @@ verification is a gate, not a substitute for this live check.
 
 ### Not applicable / unsupported
 
-- DPI, polling and lighting writes are implemented from captures 19–75 but
+- DPI, polling and lighting writes are implemented from captures 19–92 but
   have not been run on physical hardware. Their feature-only transaction
   (selected blocks + commit) is not present in the vendor captures; the
   vendor always writes every block. The controlled test procedure is in
   [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).
 - The vendor high-range flag command (`0x07`), the vendor `0x04` command and a
   vendor `0x8b` handshake step appear only in the downloaded vendor
-  application, not in any supplied capture. Captures 59–62 show high-DPI
-  writes (to 24000 DPI) without them; the application therefore allows the
-  full 100–24000 range but does not send these commands. The exact device
-  interpretation of the halved high-range codes still needs hardware testing.
+  application, not in any supplied capture 00–92. Captures 59–62 show
+  high-DPI writes (to 24000 DPI) without them, and captures 76–92 show the
+  Mouse-page settings without them. The application therefore allows the full
+  100–24000 range but rejects these identifiers in its command builder. The
+  exact device interpretation of the halved high-range codes still needs
+  hardware testing.
 - Debounce, lift-off, sleep, sensor and factory-reset **writes** are not
-  implemented. No such command appears in the captures.
+  implemented. No such command appears in the captures. Captures 76–92 show
+  the vendor Mouse-page settings are host-level and do not change the USB
+  configuration.
 - Button-table read-back: not available by protocol. The read-only feature
   report diagnostic is not a table read.
 - Onboard profile switching: no selector command identified; captures 63–64

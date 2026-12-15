@@ -159,6 +159,34 @@ func TestCommandHeaderAndCommit(t *testing.T) {
 	}
 }
 
+// TestUncapturedVendorCommandsAreBlocked enforces the protocol allow-list.
+// Captures 00-92 contain no 0x04, 0x07 or 0x8b command identifier. The vendor
+// application uses those identifiers in code paths that the captured
+// installation never exercised, so they must not be constructible here.
+func TestUncapturedVendorCommandsAreBlocked(t *testing.T) {
+	for _, cmd := range []byte{CmdVendorUncaptured04, CmdVendorUncaptured07, CmdVendorUncaptured8B, 0x00, 0x05, 0x99} {
+		if IsCapturedCommand(cmd) {
+			t.Errorf("IsCapturedCommand(%#02x) = true, want false", cmd)
+		}
+		if _, err := Command(cmd, nil); !errors.Is(err, ErrUnconfirmedCommand) {
+			t.Errorf("Command(%#02x) error = %v, want ErrUnconfirmedCommand", cmd, err)
+		}
+		if _, err := CommandWithKey(cmd, nil, TargetKey); !errors.Is(err, ErrUnconfirmedCommand) {
+			t.Errorf("CommandWithKey(%#02x) error = %v, want ErrUnconfirmedCommand", cmd, err)
+		}
+	}
+	// Every captured identifier remains constructible. BuildPacket/Encrypt
+	// stay general for capturing and testing wire bytes.
+	for cmd := range capturedCommandIDs {
+		if !IsCapturedCommand(cmd) {
+			t.Errorf("captured command %#02x is not allowed", cmd)
+		}
+		if _, err := Command(cmd, nil); err != nil {
+			t.Errorf("Command(%#02x): %v", cmd, err)
+		}
+	}
+}
+
 type recordingTransport struct {
 	calls  []string
 	data   [][]byte

@@ -1202,11 +1202,11 @@ function performanceOSHTML() {
   const naturalDisabled = d.supportsNaturalScroll ? '' : 'disabled';
   const dcDisabled = dc.available ? '' : 'disabled';
   let html = `<section class="panel pointer-panel">
-    <div class="panel-head"><div><h2>Pointer</h2><p class="hint">Applied in KDE Plasma, not stored on the mouse.</p></div></div>
+    <div class="panel-head"><div><h2>Pointer</h2><p class="hint">Applied in KDE Plasma, not stored on the mouse. Captures 76–89 show the vendor Mouse-page settings produce no USB configuration change.</p></div></div>
     <div class="setting">
       <div class="setting-head"><span>Mouse move speed</span><output id="osAccelValue">${esc(osAccelerationText(d.pointerAcceleration))}</output></div>
       <input type="range" id="osAccel" min="${esc(os.pointerAccelerationMin)}" max="${esc(os.pointerAccelerationMax)}" step="0.01" value="${Number(d.pointerAcceleration || 0).toFixed(2)}" ${accelDisabled} aria-label="Mouse move speed">
-      <label class="toggle"><input type="checkbox" id="osAccelOn" ${d.pointerAccelerationProfileAdaptive ? 'checked' : ''} ${profileDisabled}><span class="track"></span><span>Pointer acceleration</span></label>
+      <label class="toggle"><input type="checkbox" id="osAccelOn" ${d.pointerAccelerationProfileAdaptive ? 'checked' : ''} ${profileDisabled}><span class="track"></span><span>Pointer acceleration (enhance precision)</span></label>
     </div>
     <div class="setting">
       <label class="field"><span>Mouse scroll speed</span><select id="osScroll" ${scrollDisabled}>${scrollOpts}</select></label>
@@ -1217,6 +1217,7 @@ function performanceOSHTML() {
       <input type="range" id="osDoubleClick" min="${esc(dc.minMs || 100)}" max="${esc(dc.maxMs || 2000)}" step="10" value="${dc.intervalMs || 400}" ${dcDisabled} aria-label="Double click speed">
       <p class="hint">Applies to all apps.</p>
     </div>
+    <p class="hint">Scroll one page has no per-device KDE/KWin equivalent and is not offered. It is a host setting in the vendor utility, not a mouse firmware value.</p>
     <div class="row-actions"><button type="button" id="osApply" class="primary">Apply pointer settings</button></div>
   </section>`;
   return html;
@@ -1277,7 +1278,7 @@ function viewPerformance(v) {
       </section>
       <div class="side-stack">${pollingHTML()}${performanceOSHTML()}</div>
     </div>
-    <p class="page-note">Key response is not available on this mouse.</p>`;
+    <p class="page-note">Key response and lift-off/distance are not available: no USB command for either was captured. Captures 90–92 show the vendor Key Response setting with no configuration change. The vendor encoder's DPI table covers at most 24,000 DPI; 32,000 is not implemented.</p>`;
   bindPerformance(v);
   if (!osSettings && !osSettingsLoading && !osSettingsError) loadOSSettings();
 }

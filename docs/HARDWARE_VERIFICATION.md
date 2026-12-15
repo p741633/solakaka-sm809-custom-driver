@@ -1,9 +1,13 @@
 # Physical verification workflow — DPI, polling rate and lighting
 
-**Status: not executed in this environment.** No physical SM809 Wired was
-available for this session. Everything in this document is a controlled
-procedure to run on the real mouse. The protocol and mock tests pass, but they
-do not prove that the firmware accepts the feature-only write transaction.
+**Status: read-only checks passed; configuration writes not executed.** The
+latest session reached the target at `/dev/bus/usb/005/006` (bus 5, device 6),
+read and matched the 28-byte interface-2 report descriptor, and confirmed key
+`FB1570` with the read-only `0x83`/GET_REPORT handshake. No configuration
+write was attempted because the current configuration cannot be read back or
+backed up. Everything below is the controlled procedure for the remaining
+write tests. The protocol and mock tests pass, but they do not prove that the
+firmware accepts the feature-only write transaction.
 
 Read [`usb-protocol.md`](usb-protocol.md) first. In particular:
 
@@ -16,6 +20,12 @@ Read [`usb-protocol.md`](usb-protocol.md) first. In particular:
   interpretation still needs a physical check;
 - the lighting cycle palette (`0x10` index 0) is not rewritten by the lighting
   write, so loop-colour modes use the palette already stored on the mouse.
+- captures 76–92 show that the vendor Mouse-page move speed, pointer
+  precision, scroll speed, scroll-one-page, double-click speed and key
+  response controls do not change the USB configuration. Their host
+  equivalents are tested in KDE, not on the mouse. Key response (1–100 ms)
+  and lift-off/distance have no established USB command and no host value
+  implemented here.
 
 ## Preconditions
 
@@ -78,9 +88,14 @@ Read [`usb-protocol.md`](usb-protocol.md) first. In particular:
    - Change the same stage from 1,600 to 24,000 and back to 1,600, following
      captures 59–62. The app now accepts these transitions because the official
      driver's captured transactions contain no extra high-range command.
+   - Test 8,000 DPI if a direct comparison is useful. It was not directly
+     captured; the vendor table assigns it the same byte as 16,000 (`0x5f`).
    - Because 12,000 and 24,000 share the same table byte (`0x8f`), also test
      whether the mouse responds differently at 12,000 and 24,000. Record the
      result; the protocol has no read-back with which to distinguish them.
+   - Do not test 32,000 DPI as a supported value: no capture contains it, the
+     captured vendor table plus its halving path covers at most 24,000, and
+     the application rejects it.
 
 ## Polling rate
 
@@ -165,6 +180,36 @@ The eight-colour cycle palette is constant in all captures. This application
 does not rewrite it. If the loop colours on the mouse differ from
 `red, green, blue, yellow, magenta, cyan, orange, white`, the palette was
 likely set by another tool; record it rather than assuming it is wrong.
+
+## Mouse-page host settings (captures 76–92)
+
+These are **not firmware tests**. Captures 76–92 show that changing the
+vendor utility's move speed, pointer precision, scroll speed, scroll-one-page,
+double-click speed or key response rewrites the identical profile
+configuration. The application therefore implements host equivalents through
+KDE/KWin and does not send a firmware value.
+
+1. On KDE Plasma, open **Performance → Pointer**.
+2. Change move speed (pointer acceleration) and apply. Confirm the API reports
+   a read-back and that the pointer speed changes. The value is not expected
+   to survive if KDE's own configuration is reset, because it is a host
+   setting.
+3. Toggle pointer acceleration (enhance pointer precision) and apply. Confirm
+   the KWin property is read back.
+4. Change scroll speed and apply. Confirm the KWin `scrollFactor` read-back.
+   The vendor's "Scroll one page" checkbox has no per-device KWin equivalent
+   and is not offered.
+5. Change the global double-click interval and apply. Confirm the
+   `kdeglobals` read-back. This affects all applications, not only the mouse.
+6. Key response (1–100 ms) has no host equivalent here and is not
+   implemented. Do not attempt to write it: captures 90–92 provide no USB
+   field or command for it.
+7. Lift-off/distance is not implemented. It has no capture with the vendor
+   `Distance` setting changed, and the vendor `0x04` condition remains
+   unverified.
+
+Record the KDE/KWin version and the read-back results. Do not label these
+tests as mouse firmware validation.
 
 ## Recording results
 

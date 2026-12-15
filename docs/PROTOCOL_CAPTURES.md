@@ -1,7 +1,10 @@
 # SM809 Wired — USBPcap evidence and protocol findings
 
-> Captures 00–18 are analysed here. Captures 19–75 (DPI, polling rate,
-> lighting and profile operations) are analysed in [`usb-protocol.md`](usb-protocol.md).
+> Captures 00–18 are analysed here. Captures 19–92 (DPI, polling rate,
+> lighting, profile operations and the Mouse-page performance controls) are
+> analysed in [`usb-protocol.md`](usb-protocol.md). The complete file
+> inventory, including duplicate and missing numbers, is in
+> [`CAPTURE_INVENTORY.md`](CAPTURE_INVENTORY.md).
 
 This document is the primary evidence record for the SOLAKAKA SM809 Wired
 target (`04d9:a09f`, bcdDevice `03.01`, manufacturer `E-Signal`, product
@@ -325,17 +328,18 @@ configuration and makes no onboard-macro claim.
 | DPI stage colours | 0x10 index 1 changes | 0x10 index/count + block | Write observed; role established by 19–58 | Implemented; not hardware verified |
 | Lighting mode / parameters | 03, 17; `0x0d` | 0x0d + 3 bytes | Write observed; 33–58 establish modes/parameters, 65–75 the YO-YO/Marbles speed field | Implemented; not hardware verified |
 | Polling rate | 02; `0x01` | 0x01 + 1 byte | Write observed; 22–25 establish all four rates | Implemented from 22–25; not hardware verified |
-| Performance / debounce / sensor | none | none | none | Not implemented |
+| Performance / debounce / sensor | 76–92 (Mouse-page controls) | no differing command or payload | negative result: the vendor utility rewrites the identical profile configuration; these are host settings | Host equivalents only where an OS API exists; key response, scroll-one-page and lift-off remain unimplemented |
 | Hardware macros | none | none | none | Not implemented |
 | Configuration read-back | none | 0x83 returns only a token | Read transfer observed, no config | Not implemented |
 
 ## 7. Unknowns and what additional evidence is needed
 
-Captures 19–75 and [`usb-protocol.md`](usb-protocol.md) resolve the DPI,
+Captures 19–92 and [`usb-protocol.md`](usb-protocol.md) resolve the DPI,
 lighting and polling-rate items below. The list is retained as the 00–18
 record of what was missing at that point. The high-DPI flag command, vendor
 `0x04`, vendor `0x8b`, minimal-write acceptance, onboard profiles and
-read-back remain open.
+read-back remain open. Captures 76–92 resolve the vendor Mouse-page
+performance controls as host-level in the captured utility.
 
 To safely implement more host-side hardware controls, the following evidence
 would be required:
@@ -369,7 +373,7 @@ would be required:
   and the 0x08 commit. It does not send the other configuration blocks or the
   unknown commands. This is the smallest sequence supported by the Argus
   reference's button-table write and by the target captures.
-- Captures 19–75 added the DPI, polling-rate and lighting commands. The
+- Captures 19–92 added the DPI, polling-rate and lighting commands. The
   application now has feature-only writes for those settings, documented in
   [`usb-protocol.md`](usb-protocol.md). They use the same handshake and also
   end with 0x08; they omit unrelated blocks. Their acceptance on the physical

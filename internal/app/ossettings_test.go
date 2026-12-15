@@ -262,6 +262,18 @@ func TestCapabilityMatrixSeparatesOSAndFirmware(t *testing.T) {
 			t.Fatalf("%s must be an OS implementation, not hardware verified: %+v", name, c)
 		}
 	}
+	if c := byFeature["Enhance pointer precision"]; !c.Implemented || c.ProtocolIdentified || c.HardwareVerified || c.Status != CapImplementedNotVerified {
+		t.Fatalf("Enhance pointer precision must be a host-only implementation: %+v", c)
+	}
+	if c := byFeature["Scroll one page"]; c.Implemented || c.ProtocolIdentified || c.Status != CapHostSettingUnavailable {
+		t.Fatalf("Scroll one page must be recorded as an unavailable host setting: %+v", c)
+	}
+	for _, name := range []string{"Distance / Lift-off", "32,000 DPI"} {
+		c := byFeature[name]
+		if c.Implemented || c.ProtocolIdentified || c.HardwareVerified || c.Status != CapUnknown {
+			t.Fatalf("%s must remain unimplemented and unverified: %+v", name, c)
+		}
+	}
 }
 
 func TestFeatureProbeIsIncludedInDiagnostics(t *testing.T) {

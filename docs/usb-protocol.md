@@ -1,17 +1,20 @@
-# SM809 Wired — USB protocol (captures 19–75)
+# SM809 Wired — USB protocol (captures 00–92)
 
 This document is the protocol record for the SOLAKAKA SM809 Wired
 (`04d9:a09f`, bcdDevice `03.01`, interface 2). It extends
 [`PROTOCOL_CAPTURES.md`](PROTOCOL_CAPTURES.md), which covers captures 00–18,
-with a systematic analysis of captures 19–75. Captures 59–75 were added after
-the first implementation pass: they cover high-DPI values, profile switching
-and YO-YO/Marbles lighting (see §3.1).
+with a systematic analysis of captures 19–92. Captures 59–75 cover high-DPI
+values, profile switching and YO-YO/Marbles lighting (§3.1). Captures 76–92
+change the vendor application's Mouse-page performance controls and are a
+**negative result**: they add no USB configuration field (§3.2). The complete
+file list, including the duplicated numbers 12 and 78 and the missing number
+79, is in [`CAPTURE_INVENTORY.md`](CAPTURE_INVENTORY.md).
 
 The USBPcap files were analysed with TShark 5.0.0. Feature-report traffic was
 decrypted with the target key `FB1570` and the cipher documented in
-[`PROTOCOL_HOLTEK.md`](PROTOCOL_HOLTEK.md). Every 8-byte `SET_REPORT` packet
-in captures 19–75 decrypts with a valid checksum using **`FB1570`**. The
-interrupt-OUT blocks are not encrypted.
+[`PROTOCOL_HOLTEK.md`](PROTOCOL_HOLTEK.md). Every 8-byte configuration
+`SET_REPORT` packet in captures 01–92 (96 vendor transactions) decrypts with a
+valid checksum using **`FB1570`**. The interrupt-OUT blocks are not encrypted.
 
 Where a finding is additionally supported by the installed official Windows
 application (its `Data.ini` declares `VID=04D9`, `PID=A09F`, `Sensor=3311`,
@@ -83,7 +86,7 @@ bytes, and 8 bytes as one 32-byte OUT URB plus 24 zero bytes.
 
 ## 3. Read handshake and transaction order
 
-Every action in captures 19–75 starts with the same handshake:
+Every action in captures 19–92 starts with the same handshake:
 
 | Step | Capture 19 frame | Packet / transfer | Meaning |
 |---:|---:|---|---|
@@ -164,13 +167,57 @@ profile-switch captures after 19–21; the only configuration byte that changes
 relative to the default transaction is `0x0b` (`06`, then `08`). See §6.2,
 §7.2 and §9 for the conclusions.
 
+### 3.2 Captures 76–92: vendor Mouse-page settings (negative result)
+
+Captures 76–92 change the controls on the official utility's **Mouse** page:
+
+| Captures | Vendor control exercised | USB configuration result |
+|---|---|---|
+| 76–77 | Mouse move speed 6 → 1, then 1 → 11 | identical to capture 76 |
+| 78 (three files) | Enhance pointer precision checked/unchecked, with move speed 11/6 | identical to capture 76 |
+| 80 | Reset profile and apply | two transactions, both identical to capture 76 |
+| 81–82 | Scroll speed 3 → 11, then 11 → 1 | identical to capture 76 |
+| 83–86 | Scroll one page checked/unchecked, with scroll speed 1/9/3 | identical to capture 76 |
+| 87–89 | Double-click speed 5 → 10, 10 → 0, 0 → 5 | identical to capture 76 |
+| 90–92 | Key response 4 ms → 100 ms, 100 ms → 1 ms, 1 ms → 4 ms | identical to capture 76 |
+
+Every listed action capture contains one complete 15-command vendor
+transaction (capture 80 contains two), with the same 11 OUT blocks as capture
+76. The feature reports and OUT blocks are **byte-for-byte identical** to
+capture 76 across all 18 files. The only changes in the files are the labels
+you supplied and unrelated HID input traffic on interfaces 0/1. The files
+numbered 78 are three separate experiments; number 79 is absent. The full
+per-file inventory is in [`CAPTURE_INVENTORY.md`](CAPTURE_INVENTORY.md).
+
+Consequences:
+
+- None of Mouse move speed, Enhance pointer precision, Scroll speed, Scroll
+  one page, Double-click speed or Key response is carried on the USB
+  configuration channel in these captures. In this vendor utility they are
+  host/OS settings (or values the USB capture does not expose). The utility
+  still rewrites the whole profile configuration when Apply is clicked, which
+  is why a full transaction appears.
+- No new command identifier appears: the command set is still
+  `01 02 03 08 0b 0c 0d 10 11 12 83`. In particular these captures do **not**
+  provide evidence for `0x04`, `0x07` or `0x8b`, and do not support the
+  hypothesis that those identifiers encode mouse speed, scroll speed,
+  double-click speed, key response or lift-off.
+- The host equivalents already in the application are therefore correctly
+  separated from firmware: KDE/KWin pointer acceleration (move speed),
+  acceleration profile (enhance pointer precision), scroll factor (scroll
+  speed) and the global double-click interval. They are not presented as
+  mouse firmware and are not stored in a mouse profile.
+- Scroll one page has no per-device KDE/KWin equivalent and remains
+  unimplemented. Key response (1–100 ms) and lift-off/distance remain
+  unimplemented because no USB command or payload is established for them.
+
 ## 4. Command map
 
 | Command | Arguments observed | Meaning | Confidence |
 |---|---|---|---|
 | `0x83` | none (zeros) | read request; answer is read with GET_REPORT | Confirmed |
 | `0x03` | six live token bytes | handshake echo | Confirmed |
-| `0x02` | `01` in every capture 19–75 | begin/profile prefix; still constant across profile switches 63–64 | Confirmed constant; role unconfirmed |
+| `0x02` | `01` in every action capture 01–92 | begin/profile prefix; still constant across profile switches 63–64 and all Mouse-page captures 76–92 | Confirmed constant; role unconfirmed |
 | `0x01` | `01`,`02`,`04`,`08` | polling rate | Confirmed |
 | `0x0b` | `01`..`08` | active DPI stage, 1-based | Confirmed |
 | `0x0c` | `R G B` | fixed lighting colour | Confirmed |
@@ -179,14 +226,23 @@ relative to the default transaction is `0x0b` (`06`, then `08`). See §6.2,
 | `0x11` | stage count, length `0x08`, then OUT block | DPI table | Confirmed |
 | `0x12` | index 1..4, length `0x40`, then two OUT blocks | button tables | Confirmed |
 | `0x08` | `aa cc ee` | commit/persist | Confirmed |
-| `0x8b` | none | exists in the vendor application's handshake routine; **absent from every supplied capture** | Unverified |
-| `0x04` | vendor-only | vendor encoder builds it from a profile field; absent from captures (gated by the vendor `Distance` setting) | Unverified |
-| `0x07` | vendor-only | vendor encoder builds a bitmask of DPI stages above 12000; absent from every capture, including the 24000/16000 DPI captures 59–62 | Unverified |
+| `0x8b` | none | exists in the vendor application's handshake routine; **absent as a command from every file 00–92** | Unverified |
+| `0x04` | vendor-only | vendor encoder builds it from a profile field; absent as a command from every capture (gated by the vendor `Distance` setting). The byte value `04` does occur as payload data (for example lighting mode 4 and button-table bytes), which is unrelated to a command identifier | Unverified |
+| `0x07` | vendor-only | vendor encoder builds a bitmask of DPI stages above 12000; absent as a command from every capture, including the 24000/16000 DPI captures 59–62 and the Mouse-page captures 76–92. The byte value `07` also occurs as ordinary payload data | Unverified |
 
 No captured packet returns a configuration block, button table, DPI value,
 lighting value or polling value. `0x83`/GET_REPORT returns only the six-byte
 handshake token. There is no configuration read-back command in these
 captures.
+
+The target's only HID class requests are `SET_REPORT` (`bRequest 0x09`,
+`wValue 0x0300`, report ID 0) and `GET_REPORT` (`bRequest 0x01`, same
+`wValue`). No USB request code, HID report ID or feature command byte `0x04`,
+`0x07` or `0x8b` appears in any of the 95 files. The byte values `0x04` and
+`0x07` occur in the decrypted configuration payloads only as ordinary data
+(for example lighting mode 4 and button-table bytes); `0x8b` does not occur
+in those payloads at all. They are therefore not established as Report IDs,
+and their use as vendor command identifiers remains unproven.
 
 ### 4.1 Protocol mapping table
 
@@ -197,7 +253,7 @@ captures.
 | DPI stage count | `0x11` | data[0] | uint8 | 1..8 (3 and 8 captured) | captures 01–17 (03), 19–20 and 22–58 (08), 21 (03) |
 | DPI table | `0x11` | data[1]=`08`, OUT block bytes 0..7 | uint8 per stage | DPI/100 through the 120-entry vendor table; values >12000 use the table at `step/2` | capture 19 default `0b 12 1b 26 39 4c 8f 88`; capture 18 `26`→`27` for 3200→3300; captures 59–62 `24000→8f`, `16000→5f`, `12000→8f`, `1600→12` |
 | DPI stage colours | `0x10` index `01`, length `18` | header data[0]=`01`, data[1]=`18`; OUT block bytes 0..23 | 8 × 3 uint8 RGB | RGB triples, stage 1..8 in order | capture 19 default palette; capture 21 changed stage 2 `00ff00`→`006d0e` |
-| Cycle-colour palette | `0x10` index `00`, length `18` | header data[0]=`00`, data[1]=`18`; OUT block bytes 0..23 | 8 × 3 uint8 RGB | fixed page palette; constant in all captures | every capture 19–75, e.g. 19 frames 71–73 |
+| Cycle-colour palette | `0x10` index `00`, length `18` | header data[0]=`00`, data[1]=`18`; OUT block bytes 0..23 | 8 × 3 uint8 RGB | fixed page palette; constant in all captures | every action capture 19–92, e.g. 19 frames 71–73 |
 | Fixed lighting colour | `0x0c` | data[0..2] | 3 × uint8 RGB | R, G, B, 0..255 | captures 47–49 (`ff0000`→`00ff00`→`0000ff`) |
 | Lighting mode | `0x0d` | data[0] | uint8 | 0..11 = Off, Standard, Breathing, Neon, Wave, Key reaction, Trailing, Drag, Slide, YO-YO, Marbles, Flying star | captures 17, 33–58, 65–75; vendor mode names |
 | Lighting parameter 1 | `0x0d` | data[1] | uint8 | mode-dependent: intensity, pulsation, length, or inverted value | see §7.2 and captures 33–58, 65–75 |
@@ -205,8 +261,8 @@ captures.
 | Commit/persist | `0x08` | data[0..2]=`aa cc ee` | 3 bytes | fixed commit | every capture, last command (capture 19 frame 107) |
 | Handshake read request | `0x83` | all data zero | — | 8-byte encrypted packet | every capture, e.g. 19 frame 55 |
 | Handshake token echo | `0x03` | data[0..5]=token | 6 bytes | echoes the GET_REPORT token | every capture, e.g. 19 frame 59; reply frame 58 |
-| Begin/profile prefix | `0x02` | data[0] | uint8 | always `01`; unchanged by profile switches | captures 19–75; semantics unconfirmed |
-| Button layer | `0x12` | data[0]=index 1..4, data[1]=`40`; two OUT blocks of 32 bytes | 16 × 4 bytes | 4-byte function entries | captures 19–75; per-button captures 04–16 |
+| Begin/profile prefix | `0x02` | data[0] | uint8 | always `01`; unchanged by profile switches and Mouse-page actions | captures 19–92; semantics unconfirmed |
+| Button layer | `0x12` | data[0]=index 1..4, data[1]=`40`; two OUT blocks of 32 bytes | 16 × 4 bytes | 4-byte function entries | captures 19–92; per-button captures 04–16 |
 | Vendor high-DPI masks | `0x07` (vendor only) | vendor-defined | uint8 bitmask | bit i set for a DPI stage above 12000 (vendor encoder) | **no capture**; not implemented; captures 59–62 high-DPI writes do not send it |
 
 ### 4.2 Captures 59–75 feature mapping
@@ -227,7 +283,28 @@ physical mouse was tested with this application's write.
 | Profile switching | 63–64 | Full 15-command vendor transaction; `0x02 01` unchanged | Only `0x0b` changes (`06`, `08`); DPI table and all other blocks stay default | Vendor profile switch rewrites the profile configuration; no onboard selector demonstrated | Confirmed transaction; no selector |
 | Profile configuration | 63–64 | Full transaction (`0x02`, `0x01`, `0x0b`, `0x0c`, `0x0d`, `0x10`×2, `0x11`, `0x12`×4, `0x08`) | Complete profile written; only the active stage differs | Profile contents are written as configuration; the mouse has no read-back | Confirmed write; persistence unverified |
 | High-DPI mask | none 59–62 | `0x07` absent | No additional command | Not used by the official driver for the captured high-DPI writes | Confirmed absent; role of 0x07 still unknown |
-| Onboard profile selector | none 19–75 | No such command | `0x02` stays `01` | No selector value demonstrated | Unknown / not demonstrated |
+| Onboard profile selector | none 19–92 | No such command | `0x02` stays `01` | No selector value demonstrated | Unknown / not demonstrated |
+
+### 4.3 Vendor Mouse-page settings (76–92)
+
+All captures 76–92 send the same full transaction as capture 76. There is no
+payload field, report ID or command that varies with the named Mouse-page
+setting:
+
+| Vendor control | Captures | USB request / report ID | Payload mapping | Confidence |
+|---|---|---|---|---|
+| Mouse move speed | 76–77 | same configuration transaction; report 0 | none; bytes identical | Confirmed absent from the USB configuration channel |
+| Enhance pointer precision | 78 (three files) | same configuration transaction; report 0 | none; bytes identical | Confirmed absent |
+| Scroll speed | 81–82, 84, 86 | same configuration transaction; report 0 | none; bytes identical | Confirmed absent |
+| Scroll one page | 83–86 | same configuration transaction; report 0 | none; bytes identical | Confirmed absent |
+| Double-click speed | 87–89 | same configuration transaction; report 0 | none; bytes identical | Confirmed absent |
+| Key response (1–100 ms) | 90–92 | same configuration transaction; report 0 | none; bytes identical | Confirmed absent |
+| Lift-off / distance | none | none captured | unknown | Unknown; the vendor `Distance` setting was 0 throughout |
+
+The values are therefore host/OS settings in this vendor utility, not firmware
+fields. The application exposes KDE/KWin equivalents for move speed, pointer
+acceleration, scroll speed and double-click interval, clearly separated from
+firmware. It does not invent firmware writes for any of them.
 
 ## 5. Polling rate — `0x01`
 
@@ -330,6 +407,20 @@ so the application does not attempt to. The `0x07` mask remains absent from
 every capture and is not sent. Whether the mouse applies the exact requested
 high value (rather than the aliased low value) must still be checked on
 physical hardware.
+
+The requested high-DPI values are covered as follows:
+
+| DPI | Evidence | Status |
+|---:|---|---|
+| 8,000 | no direct capture; vendor table entry 80 is `0x5f`, the byte directly captured for 16,000 | Probable, from the vendor encoder and the confirmed alias; the application accepts it |
+| 12,000 | captures 59–61 | Confirmed wire byte; exact device behavior needs a hardware test |
+| 16,000 | capture 60 | Confirmed wire byte; exact device behavior needs a hardware test |
+| 24,000 | capture 59 | Confirmed wire byte; the alias with 12,000 needs a hardware test |
+| 32,000 | no capture; after the vendor's halving step the index would be outside the 120-entry table | **Not supported/demonstrated**; the application rejects values above 24,000 |
+
+Extending the encoder to 32,000 DPI would require a separate capture or vendor
+code path showing the additional field. The captured protocol and the vendor
+table do not provide one, so the application does not extrapolate.
 
 ### 6.3 DPI stage colours
 
@@ -480,8 +571,9 @@ lighting write. Minimal-write acceptance is unverified.
   unknown profile. This is one of the reasons the feature-only transaction
   remains unverified.
 - **`0x04` and `0x07`** appear in the installed official application's encoder
-  but not in any capture, including the high-DPI captures 59–62. The
-  application reads its `Distance` setting; with the captured installation
+  but as commands in no capture, including the high-DPI captures 59–62 and the
+  Mouse-page captures 76–92. The application reads its `Distance` setting;
+  with the captured installation
   (`Distance=0`) those paths are skipped in the vendor application. `0x07` in
   the vendor code builds a mask of DPI stages above the sensor's native range
   (for sensor 3311, above 12000 DPI). It is not sent by this application. The
@@ -489,9 +581,19 @@ lighting write. Minimal-write acceptance is unverified.
   high-value transitions do not use it; a capture with `Distance!=0` would be
   needed to establish when the vendor does use it.
 - **`0x8b`** appears in the downloaded vendor application's handshake routine
-  but not in any supplied capture. No implementation or claim is made for it.
+  but as a command in no supplied capture (00–92). It also does not appear as
+  a byte in the decrypted configuration payloads. No implementation or claim
+  is made for it.
 - No debounce, lift-off, sleep, sensor, motion, macro or factory-reset command
-  is present in captures 19–75.
+  is present in captures 00–92. Captures 90–92 change the vendor's Key
+  Response setting and still contain no such command or payload change.
+
+The application enforces the captured command set in
+`internal/holtek/protocol.go`: `Command`/`CommandWithKey` reject any
+identifier outside the capture allow-list with `ErrUnconfirmedCommand`. The
+low-level `BuildPacket`/`Encrypt` helpers remain usable for decoding and
+known-vector tests. A future feature that needs a new command must first add
+capture evidence and update the allow-list.
 
 ## 9. Profiles and persistence
 
@@ -513,8 +615,14 @@ operations:
   `0b 12 1b 26 39 4c 8f 88`.
 - **64 switch profile 2 → 3, DPI 6400 → 22800** — again only `0x0b` changes,
   to `08`; the DPI table and every other block stay the same.
+- **80 reset profile and apply** — two identical full transactions, both
+  byte-identical to capture 76. No profile selector or extra command appears.
+- **76–92 Mouse-page actions** — every action rewrites the same full
+  transaction as capture 76. The vendor's `0x02` argument stays `01`; no
+  profile index, profile bank or Mouse-page value is transmitted.
 
-The `0x02` prefix stayed `01` in all five. Captures 63–64 add no command and
+The `0x02` prefix stayed `01` in all five original profile captures and in all
+Mouse-page captures. Captures 63–64 add no command and
 no selector byte: switching the vendor application's profile causes it to
 rewrite the selected profile's configuration, and the captured profiles
 differed only in the active DPI stage. The device protocol therefore still
@@ -551,7 +659,7 @@ selected feature's blocks when the user applies it.
 - `SET_REPORT` has no data reply; only transfer completion is known.
 - `GET_REPORT` after the `0x83` request returns the eight-byte token reply.
   Its plaintext is `83 <token[0..5]> 00`; the normal checksum is not valid.
-- No other response, acknowledgement or read-back appears in captures 19–75.
+- No other response, acknowledgement or read-back appears in captures 19–92.
 - The application labels every successful feature write as **transfer
   completed — unverified**. A successful USB transfer is not proof that the
   mouse accepted or persisted a value.
@@ -563,16 +671,28 @@ selected feature's blocks when the user applies it.
 | Polling rate | 22–25 (all four options) | `0x01` | Confirmed (value map) | feature write implemented; hardware not tested |
 | Active DPI stage | 19, 26–32, 32 | `0x0b` | Confirmed | implemented |
 | DPI value coding | 18 (3200→3300), 19 default table, 59–62 (high values) | `0x11` | Confirmed at observed points; full lookup table from vendor app | implemented for the full 100–24000 range; range crossing allowed |
-| DPI stage count | 01–17, 19–21, 22–62, 65–75 | `0x11` header data[0] | Confirmed (3/8) | implemented |
+| DPI stage count | 01–17, 19–21, 22–92 | `0x11` header data[0] | Confirmed (3/8) | implemented |
 | DPI stage colours | 19, 21; vendor profile data | `0x10` index 1 | Confirmed block; role strongly suspected | implemented |
 | Cycle palette | all captures constant | `0x10` index 0 | Confirmed constant; editor not evidenced | preserved, not written |
 | Fixed lighting colour | 47–49 | `0x0c` | Confirmed | implemented |
 | Lighting modes and parameters | 17, 33–58, 65–75 | `0x0d` | Confirmed for captured combinations; vendor switch for all 12 | implemented; YO-YO/Marbles use the speed/pulsation field |
+| Lighting on/off | 37 (mode 0) | `0x0d` | Confirmed | implemented |
+| Lighting speed / pulsation | 33–36, 43–45, 55, 65–75 | `0x0d` data[1] or data[2] | Confirmed per mode | implemented; YO-YO and Marbles invert the 0–4 speed field |
+| YO-YO | 55, 65–71 | `0x0d` mode 9 | Confirmed brightness, speed, colour mode | implemented |
+| Marbles | 56, 72–75 | `0x0d` mode 10 | Confirmed brightness and speed | implemented |
 | Commit | every transaction | `0x08 aa cc ee` | Confirmed | used by all writes |
-| Begin/profile prefix | every transaction 19–75 | `0x02 01` | Confirmed constant; semantics unconfirmed | omitted by feature writes |
-| High-DPI range flag | vendor app only | `0x07` (vendor) | Unverified; absent from 59–62 | not implemented; high DPI uses the standard table |
+| Begin/profile prefix | every transaction 19–92 | `0x02 01` | Confirmed constant; semantics unconfirmed | omitted by feature writes |
+| High-DPI range flag | vendor app only | `0x07` (vendor) | Unverified; absent from 59–62 and 76–92 | not implemented; high DPI uses the standard table |
 | Profile selector | none; 63–64 still send `0x02 01` | — | No selector demonstrated | local profiles only; no onboard selector |
-| Other vendor commands | vendor app only | `0x04`, `0x8b` | Unverified | not implemented |
+| Other vendor commands | vendor app only | `0x04`, `0x8b` | Unverified; absent from 00–92 | not implemented; blocked by the command allow-list |
+| Mouse move speed | 76–77 | none: configuration byte-identical to 76 | Confirmed host-level in the vendor utility | KDE/KWin pointer acceleration; not firmware |
+| Enhance pointer precision | 78 (three files) | none: configuration byte-identical to 76 | Confirmed host-level | KDE/KWin acceleration profile; not firmware |
+| Scroll speed | 81–82, 84, 86 | none: configuration byte-identical to 76 | Confirmed host-level | KDE/KWin scrollFactor; not firmware |
+| Scroll one page | 83–86 | none: configuration byte-identical to 76 | Confirmed host-level | not implemented; no per-device KDE/KWin equivalent |
+| Double-click speed | 87–89 | none: configuration byte-identical to 76 | Confirmed host-level | KDE global DoubleClickInterval; not firmware |
+| Key response | 90–92 | none: configuration byte-identical to 76 | Unknown as a firmware value; host-level in the vendor utility | not implemented |
+| Lift-off / distance | none | none | Unknown | not implemented; vendor `Distance` was 0 |
+| 32,000 DPI | none | none | Not demonstrated | rejected; the vendor table plus halving covers at most 24,000 |
 | Configuration read-back | none | — | Absent | not implemented; explicitly reported unavailable |
 
 ## 12. What is still needed for full confidence
@@ -582,16 +702,21 @@ selected feature's blocks when the user applies it.
    commands, proving whether the minimal transaction is accepted.
 2. A capture with `Distance` set to a non-zero value to establish when the
    vendor's `0x04`/`0x07` commands are used. Captures 59–62 already show
-   that the observed high-DPI writes (up to 24000 DPI) do not use them.
+   that the observed high-DPI writes (up to 24000 DPI) do not use them, and
+   captures 76–92 show that the Mouse-page settings do not use them either.
 3. A capture of the vendor handshake that includes `0x8b` if that command is
    required by some firmware revisions.
 4. Physical tests: DPI cursor sensitivity at several stages including values
-   above 12000 DPI (and an explicit test of whether 24000 differs from 12000),
-   DPI +/− behaviour after writing a stage, polling rate measured from evdev,
-   every lighting mode, the YO-YO/Marbles speed field, RGB/brightness/length,
-   and reconnect persistence.
+   8,000, 12,000, 16,000 and 24,000 DPI (and an explicit test of whether 24,000
+   differs from 12,000), DPI +/− behaviour after writing a stage, polling rate
+   measured from evdev, every lighting mode, the YO-YO/Marbles speed field,
+   RGB/brightness/length, and reconnect persistence. 32,000 DPI is not
+   supported by the captured encoder and is not a test target.
 5. A configuration read-back capture, if one exists; none is present in the
    supplied set.
+6. The Mouse-page controls are already resolved as host-level by captures
+   76–92. No further capture is needed for them unless the vendor utility is
+   shown to store one of them in the mouse through a different firmware path.
 
 The implementation and test fixtures are in `internal/holtek/features.go`,
 `internal/holtek/feature_writer.go`, `internal/holtek/features_test.go`,

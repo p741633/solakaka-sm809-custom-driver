@@ -12,7 +12,7 @@ The tests deliberately separate four kinds of evidence:
    confirmed the cipher key `FB1570`. Configuration writes were deliberately
    not attempted because the mouse's current button table cannot be read or
    backed up. The DPI, polling-rate and lighting write paths added from
-   captures 19–75 have protocol/mock tests but have **not** been exercised on
+   captures 19–92 have protocol/mock tests but have **not** been exercised on
    physical hardware either.
 
 For the physical DPI, polling-rate and lighting procedure, see
@@ -35,12 +35,23 @@ Test packages:
 
 | Package | What it covers |
 |---|---|
-| `internal/holtek` | Target and Argus cipher vectors, checksums, packet build/decrypt, malformed-packet rejection, 0x83 handshake/key detection/fallback/token echo, write sequence and step errors, cancellation before/after a transfer, table parsing, safety, reference defaults, physical button mapping, unknown-code preservation, slot diffs, action catalog evidence, DPI/polling/lighting encoders, the captured default DPI table, 3200→3300, the four polling rates, all twelve lighting mode/parameter combinations, RGB validation, feature-only write sequences, the full 100–24000 DPI range, and direct USBPcap parsing/decryption of captures 59–75 (high-DPI tables, profile-switch transaction and YO-YO/Marbles payloads) |
+| `internal/holtek` | Target and Argus cipher vectors, checksums, packet build/decrypt, malformed-packet rejection, 0x83 handshake/key detection/fallback/token echo, write sequence and step errors, cancellation before/after a transfer, table parsing, safety, reference defaults, physical button mapping, unknown-code preservation, slot diffs, action catalog evidence, DPI/polling/lighting encoders, the captured default DPI table, 3200→3300, the four polling rates, all twelve lighting mode/parameter combinations, RGB validation, feature-only write sequences, the full 100–24000 DPI range, the captured-command allow-list, and direct USBPcap parsing/decryption of every file 00–92 (enumeration-only 00, all 94 action files and 96 vendor transactions, high-DPI tables, profile switches, YO-YO/Marbles and the byte-identical Mouse-page captures 76–92) |
 | `internal/store` | Schema/version guard, atomic writes, create/save/rename/duplicate/delete/reset, last-profile guard, import/export, backup/restore, theme persistence, journal replacement, legacy profile field handling, migration of pre-feature profiles, performance/lighting round-trip, high-DPI range-crossing preservation |
 | `internal/usb` | USBFS struct sizes, descriptor parsing of the captured target blob, interface/endpoint helpers, sysfs HID report-descriptor lookup |
 | `internal/device` | Mock scan, automatic selection only for one device, multiple-device selection, verification cache, disconnect/reconnect invalidation, gates, write failure propagation, polling cancellation, read-only feature-report and handshake-probe gates, hardware/short/valid response decoding, mock no-bytes behaviour, feature-write gate and validation |
 | `internal/platform` | KDE/KWin D-Bus bridge selection, property parsing, validation, read-back, double-click config and notification, using a fake command runner |
 | `internal/app` | Token auth, API profile lifecycle, no startup write, required acknowledgement, active-profile guard, mock write outcome, write-failure classification, export/import, theme, OS-settings endpoints, capability matrix, feature defaults/capabilities and feature-apply endpoints |
+
+The capture audit is not a hand-picked fixture. `TestAllCaptureTransactionsUseOnlyCapturedCommands`
+reads every `usbpcap/*.pcapng`, resolves the target by its `0x83` handshake,
+decrypts each feature report with `FB1570`, requires the captured 15-command
+and 11-OUT-block sequence, and counts the expected 94 action files and 96
+transactions (19 and 80 contain two each). `TestCaptures76To92DoNotChangeTheConfigurationPayload`
+requires all 18 files numbered 76–92 to be byte-identical to the capture-76
+baseline, which is the evidence that the vendor Mouse-page settings are
+host-level. `TestUncapturedVendorCommandsAreBlocked` verifies that the command
+builders reject `0x04`, `0x07`, `0x8b` and any other identifier outside the
+captured allow-list.
 
 The mock backend is selected only by an explicit test, `--mock`, or
 `SM809_MOCK=1`. It is branded in the UI and its records are marked
