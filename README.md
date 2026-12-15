@@ -1,7 +1,7 @@
 # Solakaka SM809 Custom Driver
 
 A native Linux desktop configuration application for the **SOLAKAKA SM809
-Wired** family and compatible OEM mice that use the Holtek `04d9:a09f`
+Wired** family and compatible OEM mice that use the **Holtek** `04d9:a09f`
 configuration protocol. The application is built as `solakaka-sm809` and is
 also referred to as **SM809 Control (Wired)** in its command-line output and
 logs.
