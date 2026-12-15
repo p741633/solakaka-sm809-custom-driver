@@ -11,7 +11,13 @@ The tests deliberately separate four kinds of evidence:
    probe, and the observed 0x83/GET_REPORT read handshake. The handshake
    confirmed the cipher key `FB1570`. Configuration writes were deliberately
    not attempted because the mouse's current button table cannot be read or
-   backed up.
+   backed up. The DPI, polling-rate and lighting write paths added from
+   captures 19–92 have protocol/mock tests but have **not** been exercised on
+   physical hardware either.
+
+For the physical DPI, polling-rate and lighting procedure, see
+[HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md). This file keeps the
+general test inventory and the button-table procedure.
 
 ## Run the automated tests
 
@@ -29,13 +35,23 @@ Test packages:
 
 | Package | What it covers |
 |---|---|
-| `internal/holtek` | Target and Argus cipher vectors, checksums, packet build/decrypt, malformed-packet rejection, 0x83 handshake/key detection/fallback/token echo, write sequence and step errors, cancellation before/after a transfer, table parsing, safety, reference defaults, physical button mapping, unknown-code preservation, slot diffs, action catalog evidence |
-| `internal/store` | Schema/version guard, atomic writes, create/save/rename/duplicate/delete/reset, last-profile guard, import/export, backup/restore, theme persistence, journal replacement, software-macro round-trip/validation |
-| `internal/macro` | Macro validation/limits, playback order, held-key release on completion/error/cancel, repeat/interval/start delay, key catalog, recorder delay reconstruction; optional real uinput create/destroy test |
+| `internal/holtek` | Target and Argus cipher vectors, checksums, packet build/decrypt, malformed-packet rejection, 0x83 handshake/key detection/fallback/token echo, write sequence and step errors, cancellation before/after a transfer, table parsing, safety, captured factory defaults, locked-button validation, physical button mapping, unknown-code preservation, slot diffs, action catalog evidence, DPI/polling/lighting encoders, the captured default DPI table, 3200→3300, the four polling rates, all twelve lighting mode/parameter combinations, RGB validation, feature-only write sequences, the full 100–24000 DPI range, the captured-command allow-list, and direct USBPcap parsing/decryption of every file 00–92 (enumeration-only 00, all 94 action files and 96 vendor transactions, high-DPI tables, profile switches, YO-YO/Marbles and the byte-identical Mouse-page captures 76–92) |
+| `internal/store` | Schema/version guard, atomic writes, create/save/rename/duplicate/delete/reset, last-profile guard, import/export, backup/restore, theme persistence, journal replacement, legacy profile field handling, migration of pre-feature profiles, performance/lighting round-trip, high-DPI range-crossing preservation |
 | `internal/usb` | USBFS struct sizes, descriptor parsing of the captured target blob, interface/endpoint helpers, sysfs HID report-descriptor lookup |
-| `internal/device` | Mock scan, automatic selection only for one device, multiple-device selection, verification cache, disconnect/reconnect invalidation, gates, write failure propagation, polling cancellation, read-only feature-report and handshake-probe gates, hardware/short/valid response decoding, mock no-bytes behaviour |
+| `internal/device` | Mock scan, automatic selection only for one device, multiple-device selection, verification cache, disconnect/reconnect invalidation, gates, write failure propagation, polling cancellation, read-only feature-report and handshake-probe gates, hardware/short/valid response decoding, mock no-bytes behaviour, feature-write gate and validation |
 | `internal/platform` | KDE/KWin D-Bus bridge selection, property parsing, validation, read-back, double-click config and notification, using a fake command runner |
-| `internal/app` | Token auth, API profile lifecycle, no startup write, required acknowledgement, active-profile guard, mock write outcome, write-failure classification, export/import, theme, OS-settings endpoints, capability matrix, macro play/record/permission API with injected fakes |
+| `internal/app` | Token auth, API profile lifecycle, no startup write, required acknowledgement, active-profile guard, mock write outcome, write-failure classification, export/import, theme, OS-settings endpoints, capability matrix, feature defaults/capabilities and feature-apply endpoints |
+
+The capture audit is not a hand-picked fixture. `TestAllCaptureTransactionsUseOnlyCapturedCommands`
+reads every `usbpcap/*.pcapng`, resolves the target by its `0x83` handshake,
+decrypts each feature report with `FB1570`, requires the captured 15-command
+and 11-OUT-block sequence, and counts the expected 94 action files and 96
+transactions (19 and 80 contain two each). `TestCaptures76To92DoNotChangeTheConfigurationPayload`
+requires all 18 files numbered 76–92 to be byte-identical to the capture-76
+baseline, which is the evidence that the vendor Mouse-page settings are
+host-level. `TestUncapturedVendorCommandsAreBlocked` verifies that the command
+builders reject `0x04`, `0x07`, `0x8b` and any other identifier outside the
+captured allow-list.
 
 The mock backend is selected only by an explicit test, `--mock`, or
 `SM809_MOCK=1`. It is branded in the UI and its records are marked
@@ -61,10 +77,6 @@ The mock backend is selected only by an explicit test, `--mock`, or
   is closed. A failed handshake is reported as a StepError before any header,
   output transfer or commit; a device that accepts only the Argus key is
   detected by the fallback candidate.
-- Software macros are host-side. Playback and recording are refused while the
-  other operation is active; playback releases held keys/buttons on normal
-  completion, error and cancellation. No test writes macro data to the mouse.
-
 These are not substitutes for the physical test below.
 
 ## Read-only checks on the attached target
@@ -106,9 +118,6 @@ The KDE/KWin OS settings (pointer acceleration, scroll factor and the global
 double-click interval) were also exercised through the real session. The
 pointer-acceleration value was changed, read back and restored. This is
 host-level evidence, not mouse firmware verification.
-- Software-macro uinput device creation/destruction was exercised with the
-  opt-in test (`SM809_TEST_UINPUT=1`). No input event was injected by that
-  test, and playback into a target window was not observed.
 
 ## Desktop evidence obtained
 
@@ -178,10 +187,10 @@ preserve the current behavior should first use the vendor Windows software (on
 a separate Windows machine) or avoid writing until the risk is accepted. This
 Linux project itself does **not** use Windows or Wine.
 
-The least invasive transport test is to write a layer whose reference
-defaults are known and then verify that the mouse still behaves as expected.
-That is **not** a no-op if the mouse's actual table differs. Record the
-decision and the exact table/profile used.
+The least invasive transport test is to write the active button table using
+the captured SM809 factory defaults and then verify that the mouse still
+behaves as expected. That is **not** a no-op if the mouse's actual table
+differs. Record the decision and the exact table/profile used.
 
 ### Steps
 
@@ -194,59 +203,60 @@ decision and the exact table/profile used.
    (`lsusb -v` is a human-readable record; the app's JSON contains the
    interface-2 descriptor actually read through USBFS. `--read-feature` is the
    read-only diagnostic and does not write configuration.)
-2. Launch `./solakaka-sm809` on KDE Wayland. Confirm the status header reports
-   the selected device and a verified interface.
-3. Open **Device** and record the capability matrix, interface table and
-   compatibility checks. Export diagnostics.
-4. Open **Buttons**. Select layer 1. Choose a reversible, non-essential
+2. Launch `./solakaka-sm809` on KDE Wayland. Confirm the header shows the
+   selected device as connected.
+3. The capability matrix, interface table and compatibility checks are
+   available from `--diagnostics` and the internal API. Record them from
+   there; the normal UI does not display them.
+4. Open **Keys**. Select a physical button on the mouse photograph or in the
+   tile list. Confirm that the red marker lands on the selected physical
+   button for each selection (including locked Buttons 12/13) and stays on
+   that button when the window is resized. Choose a reversible, non-essential
    assignment:
-   - A safe example is an unused reference slot such as slot 11 (the reference
-     default is disabled) or slot 7 (the reference default is lighting-mode
-     cycle). Do not take that as proof of physical slot mapping; it is only a
-     reference default.
-   - Select a key/media assignment that is easy to observe, save the profile
-     and write the layer.
-5. In the confirmation dialog, acknowledge that the write cannot be verified.
-   The result must read “USB transfer completed — not verified”. Any other
-   wording is a bug.
+   - A safe example is Button 5 (default `Button 5`) or Button 10 (default
+     `Fire Click`). Buttons 12/13 must show as locked and must not offer
+     alternative functions.
+   - Select a key/media assignment that is easy to observe and click
+     **Apply to mouse**.
+5. The API result must remain “transfer completed — unverified”, and the UI
+   must not claim that the mouse was read back. Any claim of verified success
+   is a bug.
 6. Test the mouse:
    - Left, right, middle and scroll still work.
    - The changed button produces the selected action.
    - If the changed slot is not physically observable, the slot mapping is
      unknown; do not label the test passed for that slot.
 7. Unplug and reconnect the mouse. Re-test the changed action. Record whether
-   it persisted. The app must show the app-side last-write record after
-   reconnect, but must not claim it read the mouse.
+   it persisted. The app must not claim it read the mouse.
 8. Restore a known-good table through the app (for example, reset the profile
-   to reference defaults, save and write). Verify the mouse still works.
-9. Test the one-click safety guard by attempting to remove every left, right
-   and middle click from a draft. The UI and API must refuse it.
+   to the captured SM809 defaults, save and apply the button table). Verify
+   the mouse still works.
+9. Test the locked-button guard: attempt to change Button 12/Left Click or
+   Button 13/Right Click in the UI, through a profile export/import and
+   through the API. The UI must not offer an editor and the API must reject
+   the change. Also confirm the table still contains its click functions.
 10. If a write is deliberately interrupted (only with a recoverable test
     device), confirm the app reports the device state as unknown and does not
     auto-retry. Recover by reconnecting and writing known-good data.
 
 ### Hardware-verified features expected after a successful run
 
-- Button-table layer 1 write and persistence.
-- Layer 2 write and persistence if tested.
-- Physical button behavior for the tested slots.
+- Active button-table (block 1) write and persistence.
+- Physical button behavior for the tested physical buttons.
+- Locked Button 12/13 behavior after every profile/import/reset workflow.
 - Basic scroll/click functions after reconnect.
 
-### Features that cannot be physically tested by this build
+### Features still unverified or not implemented
 
-- DPI, lighting, polling-rate, debounce and other performance value writes:
-  not implemented. The official-driver captures provide partial evidence
-  (see [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md)), but not a complete safe
-  command set.
-- Hardware macros and onboard profile switching/factory reset: no command is
-  identified.
+- DPI, lighting and polling-rate writes are **implemented but not yet
+  hardware-tested**. Use the controlled procedure in
+  [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md). Debounce, lift-off and
+  other sensor/performance values remain unidentified and unimplemented.
+- Onboard profile switching/factory reset: no command is identified.
 - Reading the current table or verifying a write by read-back: not available.
 - The exact physical button-to-slot mapping by pressing each button: the
   mapping is derived from the official-driver captures, not from button
   presses in this session.
-- Software-macro playback into a focused application: the engine and a real
-  uinput device create/destroy were tested, but an injected sequence was not
-  observed in a target window.
 
 ### Next experiments (not performed)
 
@@ -255,23 +265,23 @@ The official-driver captures answer the 0x83/READ and 0x03-handshake questions
 should be done only with explicit consent and, where applicable, a recoverable
 test device:
 
-1. **Minimal button-table write.** On a recoverable device, write one layer
-   with a known-good table, confirm that the mouse remains usable, and record
-   whether the other three table blocks and the DPI/lighting settings are
-   unchanged. This tests whether the application's handshake + single 0x12
-   block + 0x08 commit is accepted without the vendor driver's other commands.
-2. **DPI captures.** Change one stage value, the stage count/enable mask and
-   the active stage in the vendor utility, one at a time, with the before and
-   after full configuration stored.
-3. **Lighting captures.** Label every mode, brightness, speed, direction,
-   colour and zone change, recording the 0x0d payload and both 0x10 tables.
-4. **Polling captures.** Capture every supported rate and the 0x01 argument.
-5. **Block roles.** Edit table blocks 2–4 in the vendor utility to establish
-   which block is which user layer/profile.
-6. **Macros.** Create, upload and use an onboard macro in the vendor utility
-   while capturing. If no macro command appears, the host-side conclusion is
-   further supported but still not proven.
-7. **Read-back.** Any tool or protocol capture that returns configuration
+1. **Minimal feature-only write.** On a recoverable device, write one polling,
+   DPI or lighting value and record whether the mouse accepts the feature-only
+   sequence (handshake + selected blocks + 0x08 commit) without the vendor
+   driver's other blocks. If it fails, capture the vendor's full transaction
+   for the same change and compare. The procedure is in
+   [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).
+2. **High-DPI range flag.** Captures 59–62 already show vendor changes from
+   ≤12,000 to >12,000 DPI and back with no `0x04`/`0x07` command. The app now
+   supports 100–24,000 DPI and range crossings. A remaining experiment is a
+   capture with the vendor `Distance` setting non-zero to establish when the
+   vendor uses `0x04`/`0x07` at all.
+3. **Vendor handshake delta.** The downloaded vendor application contains an
+   `0x8b` step in its handshake routine that no supplied capture shows. A
+   capture from a matching firmware would resolve whether it is required.
+4. **Block roles.** Edit table blocks 2–4 in the vendor utility to establish
+   their roles. The app intentionally writes only block 1.
+5. **Read-back.** Any tool or protocol capture that returns configuration
    values would enable safe read-modify-write; none is known.
 
 Do not guess DPI/lighting/polling commands from the Beken SM809-Control
@@ -285,7 +295,7 @@ Store each result with:
 - app version, date, KDE/Plasma/KWin version, session type;
 - `--diagnostics` JSON;
 - USB descriptor capture;
-- layer/profile and slot values written;
+- profile and physical button/slot values written;
 - before/after behavior observed;
 - whether the change survived a reconnect.
 
@@ -303,11 +313,9 @@ exists. Any claim beyond that would violate the project's safety rules.
   commit) was not physically exercised.
 - The target key, handshake and full vendor configuration write are known
   from the official-driver captures in `./usbpcap/`; they are not proof that
-  this application's reduced single-block sequence is accepted by the
-  firmware.
+  this application's reduced single-block or feature-only sequence is accepted
+  by the firmware. The captured high-DPI writes use only the standard `0x11`
+  table; the vendor `0x07` high-range flag command is still absent from
+  captures.
 - A mid-sequence failure's effect on the mouse's flash is not known and is
   intentionally reported as unknown.
-- Software-macro playback uses a real Linux uinput device; creation/destruction
-  was tested. End-to-end injection into a target application (including
-  focus handoff) and recording from /dev/input were not tested in this
-  session. Recording permissions are reported, not bypassed.

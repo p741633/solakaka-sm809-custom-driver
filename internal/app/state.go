@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"solakaka-sm809/internal/holtek"
-	"solakaka-sm809/internal/macro"
 	"solakaka-sm809/internal/platform"
 	"solakaka-sm809/internal/store"
 )
@@ -37,52 +36,41 @@ func (s *Server) stateView() StateView {
 		v.ActiveProfile = active.ID
 		v.ActiveProfileName = active.Name
 	}
-	v.Layers = make([]LayerState, 0, holtek.NumLayers)
-	for layer := 1; layer <= holtek.NumLayers; layer++ {
-		ls := LayerState{Layer: layer}
-		if dev.Selected == nil {
-			ls.Note = "No target device is selected; there is no app-side write record to compare."
-			v.Layers = append(v.Layers, ls)
-			continue
-		}
-		rec, ok := s.journal.Lookup(dev.Selected.Fingerprint, layer)
+	bt := ButtonTableState{}
+	if dev.Selected == nil {
+		bt.Note = "No target device is selected; there is no app-side write record to compare."
+	} else {
+		rec, ok := s.journal.Lookup(dev.Selected.Fingerprint)
 		if !ok {
-			ls.Note = "No table has been written by this app for this device/layer."
-			v.Layers = append(v.Layers, ls)
-			continue
+			bt.Note = "No button table has been written by this app for this device."
+		} else {
+			bt.HasRecord = true
+			bt.Record = &WriteRecordSummary{
+				DeviceID:    rec.DeviceID,
+				ProfileID:   rec.ProfileID,
+				ProfileName: rec.ProfileName,
+				Digest:      rec.Digest,
+				RecordedAt:  rec.RecordedAt,
+				Outcome:     rec.Outcome,
+			}
+			if active != nil {
+				bt.Matches = active.Buttons.Digest() == rec.Digest
+				bt.ChangedSlots = holtek.DiffSlots(rec.Table, active.Buttons)
+			}
+			if bt.Matches {
+				bt.Note = "The saved active profile matches the last table this app sent. This is an app-side comparison, not a device read-back."
+			} else {
+				bt.Note = "The saved active profile differs from the last table this app sent to this device."
+			}
 		}
-		ls.HasRecord = true
-		ls.Record = &WriteRecordSummary{
-			DeviceID:    rec.DeviceID,
-			ProfileID:   rec.ProfileID,
-			ProfileName: rec.ProfileName,
-			Layer:       rec.Layer,
-			Digest:      rec.Digest,
-			RecordedAt:  rec.RecordedAt,
-			Outcome:     rec.Outcome,
-		}
-		if active != nil {
-			ls.Matches = active.Layers[layer-1].Digest() == rec.Digest
-			ls.ChangedSlots = holtek.DiffSlots(rec.Table, active.Layers[layer-1])
-		}
-		switch {
-		case ls.Matches:
-			ls.Note = "The saved active profile matches the last table this app sent. This is an app-side comparison, not a device read-back."
-		default:
-			ls.Note = "The saved active profile differs from the last table this app sent to this device."
-		}
-		v.Layers = append(v.Layers, ls)
 	}
+	v.ButtonTable = bt
 	return v
 }
 
 // allView builds the full initial browser state.
 func (s *Server) allView() AllView {
 	snap := s.store.Snapshot()
-	var defaults [holtek.NumLayers]holtek.Table
-	for i := 0; i < holtek.NumLayers; i++ {
-		defaults[i], _ = holtek.ReferenceDefaultLayer(i + 1)
-	}
 	backups, err := s.store.Backups()
 	if err != nil {
 		s.log.Warn("cannot list backups", "error", err)
@@ -92,10 +80,14 @@ func (s *Server) allView() AllView {
 		State:           s.stateView(),
 		Profiles:        snap.Profiles,
 		ActiveProfile:   snap.Settings.ActiveProfile,
-		Defaults:        defaults,
+		DefaultButtons:  holtek.DefaultButtonTable(),
 		Actions:         holtek.ActionGroups(),
 		Backups:         backups,
-		MacroKeys:       macro.KeyCatalog(),
 		PhysicalButtons: holtek.PhysicalButtons(),
+
+		PerformanceDefaults: holtek.DefaultPerformanceConfig(),
+		LightingDefaults:    holtek.DefaultLightingConfig(),
+		PollingRates:        holtek.PollingRates,
+		LightingModes:       holtek.LightingModes(),
 	}
 }

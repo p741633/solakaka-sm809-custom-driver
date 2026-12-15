@@ -14,9 +14,10 @@ type Entry [EntrySize]byte
 // Table is the 64-byte button table: 16 entries of 4 bytes.
 type Table [NumEntries]Entry
 
-// Reference default assignments captured from the official Windows program
-// by the Argus reference. They are defaults only: the device cannot be read
-// back, so this package never treats them as the current device state.
+// Button assignment entries recovered from the official SM809 Wired Windows
+// driver captures (2026-12-15). The names follow the function labels the
+// driver uses for the target; the byte values are from the captures, not from
+// the Argus reference firmware.
 var (
 	LeftClick   = Entry{0x01, 0x00, 0xf0, 0x00}
 	RightClick  = Entry{0x01, 0x00, 0xf1, 0x00}
@@ -25,44 +26,93 @@ var (
 	// reference. The official SM809 Wired Windows driver captures label
 	// physical button 4 ("forward") with the untouched table value 01 00 f4
 	// and physical button 9 ("backward") with 01 00 f3; see
-	// docs/PROTOCOL_CAPTURES.md, captures 04/05 and the layer-3 table.
+	// docs/PROTOCOL_CAPTURES.md, captures 04/05 and the untouched block.
 	Forward      = Entry{0x01, 0x00, 0xf4, 0x00}
 	Back         = Entry{0x01, 0x00, 0xf3, 0x00}
 	ScrollUp     = Entry{0x04, 0x00, 0x01, 0x00}
 	ScrollDown   = Entry{0x04, 0x00, 0x02, 0x00}
 	DPICycle     = Entry{0x07, 0x00, 0x03, 0x00}
+	DPIPlus      = Entry{0x07, 0x00, 0x01, 0x00}
+	DPIMinus     = Entry{0x07, 0x00, 0x02, 0x00}
+	ShowDesktop  = Entry{0x00, 0x08, 0x07, 0x00}
+	FireClick    = Entry{0x0a, 0xf0, 0x02, 0x00}
+	MyComputer   = Entry{0x03, 0x00, 0x94, 0x01}
+	Button2Key   = Entry{0x00, 0x00, 0x1f, 0x00}
+	Button3Key   = Entry{0x00, 0x00, 0x20, 0x00}
+	Button5Key   = Entry{0x00, 0x00, 0x22, 0x00}
+	Button6Key   = Entry{0x00, 0x00, 0x23, 0x00}
+	Button7Key   = Entry{0x00, 0x00, 0x24, 0x00}
+	Button8Key   = Entry{0x00, 0x00, 0x25, 0x00}
 	PollingCycle = Entry{0x05, 0x00, 0x03, 0x00}
 	LightingMode = Entry{0x0b, 0x00, 0x00, 0x00}
 	Disabled     = Entry{0x00, 0x00, 0x00, 0x00}
 )
 
-// Layer defaults. Layer 2 starts with the undocumented 0x0c entry that the
-// reference captured; it is preserved rather than guessed at.
-var referenceDefaults = [NumLayers]Table{
-	{
-		LeftClick, RightClick, MiddleClick, Forward,
-		Back, DPICycle, LightingMode, PollingCycle,
-		{0x0a, 0xf0, 0x05, 0x00}, LightingMode, Disabled, Disabled,
-		Disabled, Disabled, ScrollUp, ScrollDown,
-	},
-	{
-		{0x0c, 0x00, 0x00, 0x00}, RightClick, MiddleClick, Forward,
-		Back, DPICycle, LightingMode, PollingCycle,
-		{0x0a, 0xf0, 0x05, 0x00}, Disabled, Disabled, Disabled,
-		Disabled, Disabled, Disabled, Disabled,
-	},
-}
+// Physical buttons whose assignment is an essential mouse function. The
+// application keeps their table entries fixed and rejects any configuration
+// that tries to change them.
+const (
+	ProtectedLeftButton  = 12
+	ProtectedRightButton = 13
+)
 
-// ReferenceDefaultLayer returns the captured default table for layer 1 or 2.
-// The returned value is a copy.
-func ReferenceDefaultLayer(layer int) (Table, error) {
-	if layer < 1 || layer > NumLayers {
-		return Table{}, fmt.Errorf("holtek: layer %d is outside 1..%d", layer, NumLayers)
+// LockedButtonAction returns the fixed assignment for a protected physical
+// button. Other physical buttons are freely configurable.
+func LockedButtonAction(number int) (Entry, bool) {
+	switch number {
+	case ProtectedLeftButton:
+		return LeftClick, true
+	case ProtectedRightButton:
+		return RightClick, true
+	default:
+		return Entry{}, false
 	}
-	return referenceDefaults[layer-1], nil
 }
 
-// ValidateLayer checks that layer is 1 or 2.
+// sm809FactoryDefault is the block-1 button table the official SM809 Wired
+// driver writes for a fresh/reset profile. It was read from capture 19
+// ("reset profile"), whose two transactions both contain this table; the
+// untouched block-3 table confirms the forward/back entries. Slot order is the
+// capture-derived targetPhysicalBySlot order below. The mouse cannot be read
+// back, so this is the application-side factory default, not device state.
+var sm809FactoryDefault = Table{
+	LeftClick, RightClick, MiddleClick, DPIPlus, DPIMinus, ShowDesktop,
+	Button2Key, Button3Key, Forward, Button5Key, Button6Key, Back,
+	Button7Key, Button8Key, FireClick, MyComputer,
+}
+
+// DefaultButtonTable returns the captured factory button table for the
+// active block. The returned value is a copy.
+func DefaultButtonTable() Table { return sm809FactoryDefault }
+
+// legacyArgusDefault is the former two-layer reference default (Argus
+// firmware) that earlier builds of this application stored in profiles. It is
+// kept only to recognise and migrate those untouched profiles; it is never
+// offered as a target default.
+var legacyArgusDefault = Table{
+	LeftClick, RightClick, MiddleClick, Forward,
+	Back, DPICycle, LightingMode, PollingCycle,
+	{0x0a, 0xf0, 0x05, 0x00}, LightingMode, Disabled, Disabled,
+	Disabled, Disabled, ScrollUp, ScrollDown,
+}
+
+// LegacyArgusDefaultTable returns the former reference default so the store
+// can migrate profiles created by an older build. The value is a copy.
+func LegacyArgusDefaultTable() Table { return legacyArgusDefault }
+
+// ReferenceDefaultLayer is kept for older callers. The application no longer
+// exposes or selects button layers: it edits only the active block, for which
+// the captured SM809 factory default is available.
+func ReferenceDefaultLayer(layer int) (Table, error) {
+	if layer != 1 {
+		return Table{}, fmt.Errorf("holtek: only the active button block (1) has defaults; got layer %d", layer)
+	}
+	return DefaultButtonTable(), nil
+}
+
+// ValidateLayer checks the protocol block index accepted by the low-level
+// writer. The application always writes the active block (1); this validation
+// remains for the protocol layer and its compatibility tests.
 func ValidateLayer(layer int) error {
 	if layer < 1 || layer > NumLayers {
 		return fmt.Errorf("holtek: layer %d is outside 1..%d", layer, NumLayers)
@@ -143,11 +193,31 @@ type SafetyError struct {
 
 func (e *SafetyError) Error() string { return "holtek: unsafe button table: " + e.Reason }
 
+// ValidateProtectedButtons rejects a table that changes the essential Left
+// Click (button 12) or Right Click (button 13) assignments. It is enforced at
+// the configuration-validation boundary, not only in the GUI.
+func ValidateProtectedButtons(t Table) error {
+	for _, number := range []int{ProtectedLeftButton, ProtectedRightButton} {
+		want, _ := LockedButtonAction(number)
+		slot, err := SlotForPhysicalButton(number)
+		if err != nil {
+			return err
+		}
+		if t[slot-1] != want {
+			return &SafetyError{Reason: fmt.Sprintf("button %d is locked to %s", number, CodeLabel(want))}
+		}
+	}
+	return nil
+}
+
 // ValidateForWrite enforces the essential-click guard before any USB traffic.
 // At least one documented primary click (left/right/middle) must remain, and
 // at least one documented click action must remain. This is intentionally
 // stricter than the reference's "any byte 0x01" check.
 func ValidateForWrite(t Table) error {
+	if err := ValidateProtectedButtons(t); err != nil {
+		return err
+	}
 	click := false
 	primary := false
 	for _, e := range t {
@@ -159,10 +229,10 @@ func ValidateForWrite(t Table) error {
 		}
 	}
 	if !click {
-		return &SafetyError{Reason: "no mouse click function would remain in the layer"}
+		return &SafetyError{Reason: "no mouse click function would remain in the table"}
 	}
 	if !primary {
-		return &SafetyError{Reason: "no left, right or middle click function would remain in the layer"}
+		return &SafetyError{Reason: "no left, right or middle click function would remain in the table"}
 	}
 	return nil
 }
@@ -207,15 +277,22 @@ var targetPhysicalBySlot = [NumEntries]int{12, 13, 14, 15, 16, 1, 2, 3, 4, 5, 6,
 // PhysicalButton describes one physical button and the protocol slot that
 // stores its assignment.
 type PhysicalButton struct {
-	Number int `json:"number"` // 1..16, as shown by the vendor driver/captures
-	Slot   int `json:"slot"`   // 1..16, the 1-based position in the 64-byte table
+	Number   int    `json:"number"`   // 1..16, as shown by the vendor driver/captures
+	Slot     int    `json:"slot"`     // 1..16, the 1-based position in the 64-byte table
+	Locked   bool   `json:"locked"`   // true for the essential left/right clicks
+	LockedTo string `json:"lockedTo"` // function label for a locked button
 }
 
 // PhysicalButtons returns the capture-derived mapping in slot order.
 func PhysicalButtons() []PhysicalButton {
 	out := make([]PhysicalButton, 0, NumEntries)
 	for i, number := range targetPhysicalBySlot {
-		out = append(out, PhysicalButton{Number: number, Slot: i + 1})
+		pb := PhysicalButton{Number: number, Slot: i + 1}
+		if entry, ok := LockedButtonAction(number); ok {
+			pb.Locked = true
+			pb.LockedTo = CodeLabel(entry)
+		}
+		out = append(out, pb)
 	}
 	return out
 }

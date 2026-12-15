@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SM809 Control — Wired</title>
+<title>SM809</title>
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 <script>
@@ -19,16 +19,21 @@
 </head>
 <body>
 <header id="top">
-  <div class="brand"><img src="icon.png" alt="">SM809 <span>Control</span></div>
-  <div id="device" class="device"></div>
-  <div id="current" class="current"></div>
+  <div class="brand">
+    <img src="icon.png" alt="">
+    <div class="brand-text"><span class="brand-name">SM809</span><span class="brand-sub">SOLAKAKA</span></div>
+  </div>
+  <div class="header-actions">
+    <button type="button" id="profileBtn" class="header-btn profile-btn" title="Switch profile"></button>
+    <button type="button" id="deviceBtn" class="header-btn status-btn" title="Device status"></button>
+    <button type="button" id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings"></button>
+  </div>
 </header>
-<div id="banner"></div>
 <div class="layout">
-  <nav id="tabs" aria-label="Application sections"></nav>
+  <nav id="tabs" aria-label="Main navigation"></nav>
   <main>
-    <div id="editbar" class="editbar"></div>
-    <section id="view" aria-live="polite"></section>
+    <div id="pagebar" class="pagebar"></div>
+    <section id="view"></section>
   </main>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>

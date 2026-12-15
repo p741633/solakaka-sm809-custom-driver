@@ -36,7 +36,13 @@ const (
 	TableSize  = 64
 	EntrySize  = 4
 	NumEntries = 16
-	NumLayers  = 2
+	// ActiveButtonBlock is the 0x12 block index the vendor driver edits when
+	// a button is reassigned. The application writes this block only.
+	ActiveButtonBlock = 1
+	// NumLayers is the legacy two-block limit of the low-level writer. The
+	// application no longer exposes layer selection and edits only the
+	// active block.
+	NumLayers = 2
 
 	// Control transfer timeout used by the reference implementation.
 	TransferTimeoutMillis = 2000
@@ -69,14 +75,69 @@ const (
 // Configuration block commands additionally observed in the captures. They
 // are declared for protocol documentation and tests, not exposed as writes.
 const (
-	CmdBeginConfig   = 0x02 // capture: 02 01 00 00 00 00 00 (semantics unknown)
-	CmdPollingRate   = 0x01 // capture: 01 01 = 1000 Hz, 01 02 = 500 Hz
-	CmdUnknown0B     = 0x0b // capture: 0b 02 ... (semantics unknown)
-	CmdUnknown0C     = 0x0c // capture: 0c ff ... (semantics unknown)
-	CmdLighting      = 0x0d // capture: 0d mode param1 param2 (lighting)
-	CmdWriteBlock0   = 0x10 // capture: 10 index length + OUT block (colour tables)
-	CmdWriteDPITable = 0x11 // capture: 11 index 08 + OUT block (DPI table)
+	CmdBeginConfig    = 0x02 // capture: 02 <profile index+1>; the vendor sends 01 in every capture
+	CmdPollingRate    = 0x01 // capture 22-25: 08=125, 04=250, 02=500, 01=1000 Hz
+	CmdUnknown0B      = 0x0b // retained alias; see CmdActiveDPIStage
+	CmdUnknown0C      = 0x0c // retained alias; see CmdFixedColor
+	CmdActiveDPIStage = 0x0b // capture 26-32: 01-based active DPI stage
+	CmdFixedColor     = 0x0c // capture 47-49: fixed lighting colour R,G,B
+	CmdLighting       = 0x0d // capture 33-58: mode, parameter 1, parameter 2
+	CmdWriteBlock0    = 0x10 // capture: 10 index length 18 + 24-byte colour block
+	CmdWriteDPITable  = 0x11 // capture: 11 stage-count 08 + 8-byte DPI table
 )
+
+// Vendor command identifiers that appear in the installed Windows application
+// but in none of the supplied USBPcap files 00-92. They are recorded for the
+// protocol documentation only and are deliberately rejected by the command
+// builders. The hypotheses often attached to them are unestablished:
+//
+//   - 0x04 is built by a vendor routine gated by the profile "Distance"
+//     setting, which was 0 in the captured installation.
+//   - 0x07 is built by a vendor routine that masks DPI stages above 12000,
+//     but captures 59-62 write 12000, 16000 and 24000 DPI without it.
+//   - 0x8b appears in a vendor handshake routine and in no capture.
+//
+// A capture that changes the corresponding setting is required before any of
+// them may be treated as a command. In particular, captures 76-92 change the
+// vendor Mouse-page settings and still contain none of these identifiers.
+const (
+	CmdVendorUncaptured04 = 0x04
+	CmdVendorUncaptured07 = 0x07
+	CmdVendorUncaptured8B = 0x8b
+)
+
+// ErrUnconfirmedCommand is returned by Command/CommandWithKey for a command
+// identifier that never appears in captures 00-92. The low-level packet and
+// cipher helpers remain usable for tests and for decoding captures; only the
+// high-level command builders enforce the capture allow-list.
+var ErrUnconfirmedCommand = errors.New("holtek: command identifier has no evidence in captures 00-92")
+
+// capturedCommandIDs is the complete set of feature-report command bytes
+// observed in the target's captured configuration transactions. The 0x02
+// begin/profile prefix is included because it is captured, although this
+// application deliberately does not send it.
+var capturedCommandIDs = map[byte]struct{}{
+	CmdReadHandshake:    {},
+	CmdWriteToken:       {},
+	CmdBeginConfig:      {},
+	CmdPollingRate:      {},
+	CmdActiveDPIStage:   {},
+	CmdFixedColor:       {},
+	CmdLighting:         {},
+	CmdWriteBlock0:      {},
+	CmdWriteDPITable:    {},
+	CmdWriteTableHeader: {},
+	CmdCommitTable:      {},
+}
+
+// IsCapturedCommand reports whether cmd is a feature-report command that was
+// observed in the target captures. Command and CommandWithKey refuse any
+// other identifier so a future feature cannot silently send a speculative
+// command.
+func IsCapturedCommand(cmd byte) bool {
+	_, ok := capturedCommandIDs[cmd]
+	return ok
+}
 
 // Key is the six-byte cipher key. The password is part of the firmware
 // handshake, and it is not the same for every device that shares the
@@ -166,6 +227,9 @@ func Command(cmd byte, data []byte) (Packet, error) {
 
 // CommandWithKey builds and encrypts a command with an explicit cipher key.
 func CommandWithKey(cmd byte, data []byte, key Key) (Packet, error) {
+	if !IsCapturedCommand(cmd) {
+		return Packet{}, fmt.Errorf("%w: 0x%02x", ErrUnconfirmedCommand, cmd)
+	}
 	plain, err := BuildPacket(cmd, data)
 	if err != nil {
 		return Packet{}, err

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"solakaka-sm809/internal/holtek"
-	"solakaka-sm809/internal/macro"
 )
 
 func newTestStore(t *testing.T) (*Store, string, string) {
@@ -38,11 +37,8 @@ func TestOpenCreatesDefaultProfile(t *testing.T) {
 	if len(d.Profiles) != 1 || d.Profiles[0].Name != "Default" || d.Settings.ActiveProfile != d.Profiles[0].ID {
 		t.Fatalf("unexpected initial data: %+v", d)
 	}
-	for i := 0; i < holtek.NumLayers; i++ {
-		want, _ := holtek.ReferenceDefaultLayer(i + 1)
-		if !d.Profiles[0].Layers[i].Equal(want) {
-			t.Fatalf("layer %d does not match reference defaults", i+1)
-		}
+	if want := holtek.DefaultButtonTable(); !d.Profiles[0].Buttons.Equal(want) {
+		t.Fatalf("default button table does not match the captured SM809 defaults")
 	}
 }
 
@@ -113,21 +109,21 @@ func TestDeleteProtectsLastAndFallsBackActive(t *testing.T) {
 	}
 }
 
-func TestSaveRejectsUnsafeLayerAndAcceptsValidEdit(t *testing.T) {
+func TestSaveRejectsUnsafeTableAndAcceptsValidEdit(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	p := s.Snapshot().Profiles[0]
-	p.Layers[0] = holtek.Table{}
+	p.Buttons = holtek.Table{}
 	if _, err := s.SaveProfile(p); err == nil {
 		t.Fatal("unsafe table was saved")
 	}
 	p = s.Snapshot().Profiles[0]
-	p.Layers[0][0] = holtek.Forward
+	p.Buttons[4] = holtek.Forward
 	p.Name = "Renamed"
 	saved, err := s.SaveProfile(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.Name != "Renamed" || saved.Layers[0][0] != holtek.Forward {
+	if saved.Name != "Renamed" || saved.Buttons[4] != holtek.Forward {
 		t.Fatalf("edit was not saved: %+v", saved)
 	}
 	if saved.CreatedAt.IsZero() {
@@ -138,7 +134,7 @@ func TestSaveRejectsUnsafeLayerAndAcceptsValidEdit(t *testing.T) {
 func TestResetUsesReferenceDefaultsAndCreatesBackup(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	p := s.Snapshot().Profiles[0]
-	p.Layers[0][0] = holtek.Forward
+	p.Buttons[4] = holtek.Forward
 	if _, err := s.SaveProfile(p); err != nil {
 		t.Fatal(err)
 	}
@@ -150,9 +146,8 @@ func TestResetUsesReferenceDefaultsAndCreatesBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, _ := holtek.ReferenceDefaultLayer(1)
-	if !reset.Layers[0].Equal(want) {
-		t.Fatal("reset did not restore reference defaults")
+	if want := holtek.DefaultButtonTable(); !reset.Buttons.Equal(want) {
+		t.Fatal("reset did not restore the captured SM809 button defaults")
 	}
 	after, _ := s.Backups()
 	if len(after) == 0 {
@@ -163,7 +158,7 @@ func TestResetUsesReferenceDefaultsAndCreatesBackup(t *testing.T) {
 func TestExportImportRoundTripAndImportCollision(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	p := s.Snapshot().Profiles[0]
-	p.Layers[0][0] = holtek.Forward
+	p.Buttons[4] = holtek.Forward
 	saved, err := s.SaveProfile(p)
 	if err != nil {
 		t.Fatal(err)
@@ -186,8 +181,8 @@ func TestExportImportRoundTripAndImportCollision(t *testing.T) {
 	if imported.Name == saved.Name || !strings.Contains(imported.Name, "(2)") {
 		t.Fatalf("import collision name = %q", imported.Name)
 	}
-	if imported.Layers[0][0] != holtek.Forward {
-		t.Fatal("import did not preserve the layer")
+	if imported.Buttons[4] != holtek.Forward {
+		t.Fatal("import did not preserve the button table")
 	}
 	if _, err := s.Import([]byte(`{"format":"wrong","schemaVersion":1}`)); err == nil {
 		t.Fatal("invalid import format was accepted")
@@ -200,8 +195,7 @@ func TestExportImportRoundTripAndImportCollision(t *testing.T) {
 func TestBackupAndRestore(t *testing.T) {
 	s, _, backupDir := newTestStore(t)
 	p := s.Snapshot().Profiles[0]
-	before := p.Layers[0][0]
-	p.Layers[0][0] = holtek.Forward
+	p.Buttons[4] = holtek.Forward
 	if _, err := s.SaveProfile(p); err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +206,7 @@ func TestBackupAndRestore(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(backupDir, backup.Name)); err != nil {
 		t.Fatalf("backup file missing: %v", err)
 	}
-	p.Layers[0][0] = holtek.Back
+	p.Buttons[4] = holtek.Back
 	if _, err := s.SaveProfile(p); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +214,7 @@ func TestBackupAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if restored.Profiles[0].Layers[0][0] != holtek.Forward {
+	if restored.Profiles[0].Buttons[4] != holtek.Forward {
 		t.Fatal("restore did not recover the backup contents")
 	}
 	if _, err := s.RestoreBackup("../store.json"); err == nil {
@@ -230,7 +224,6 @@ func TestBackupAndRestore(t *testing.T) {
 	if err != nil || len(list) < 2 {
 		t.Fatalf("expected restore safety backup, got %v, err %v", list, err)
 	}
-	_ = before
 }
 
 func TestStoreRemainsValidOnDiskAfterManyOperations(t *testing.T) {
@@ -263,7 +256,7 @@ func TestJournalRoundTripAndReplacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	table, _ := holtek.ReferenceDefaultLayer(1)
+	table := holtek.DefaultButtonTable()
 	rec := WriteRecord{DeviceID: "usb-2-3.1", ProfileID: "p1", ProfileName: "Default", Layer: 1, Table: table}
 	if err := j.Record(rec); err != nil {
 		t.Fatal(err)
@@ -345,36 +338,201 @@ func TestBackupReasonRoundTrip(t *testing.T) {
 	}
 }
 
-func TestMacrosRoundTripCloneExportAndValidation(t *testing.T) {
+func TestLegacyMacroFieldsAreIgnored(t *testing.T) {
+	s, path, backupDir := newTestStore(t)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	legacyMacros := []any{map[string]any{
+		"id": "m1", "name": "Legacy macro",
+		"steps":  []any{map[string]any{"kind": "key-down", "code": 30}},
+		"repeat": map[string]any{"count": 1},
+	}}
+	profiles, _ := doc["profiles"].([]any)
+	for _, rawProfile := range profiles {
+		p, _ := rawProfile.(map[string]any)
+		p["macros"] = legacyMacros
+	}
+	raw, err = json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = s
+
+	reopened, err := Open(path, backupDir)
+	if err != nil {
+		t.Fatalf("Open with legacy macro data: %v", err)
+	}
+	p := reopened.Snapshot().Profiles[0]
+	if p.Name != "Default" {
+		t.Fatalf("legacy profile name = %q", p.Name)
+	}
+	// Saving and exporting a legacy profile must still work and must not
+	// write the removed macro field back.
+	if _, err := reopened.SaveProfile(p); err != nil {
+		t.Fatalf("SaveProfile with legacy macro data: %v", err)
+	}
+	exp, err := reopened.Export(p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err = json.Marshal(exp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"macros"`) {
+		t.Fatalf("export retained removed macro field: %s", raw)
+	}
+	// Importing a profile exported before the removal must ignore the unknown
+	// legacy field instead of rejecting the file.
+	var legacyExport map[string]any
+	if err := json.Unmarshal(raw, &legacyExport); err != nil {
+		t.Fatal(err)
+	}
+	importProfile, _ := legacyExport["profile"].(map[string]any)
+	importProfile["macros"] = legacyMacros
+	legacyRaw, err := json.Marshal(legacyExport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.Import(legacyRaw); err != nil {
+		t.Fatalf("Import with legacy macro data: %v", err)
+	}
+}
+
+func TestOpenAddsCapturedFeatureDefaultsToOldProfiles(t *testing.T) {
+	s, path, backupDir := newTestStore(t)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	profiles, _ := doc["profiles"].([]any)
+	for _, rawProfile := range profiles {
+		p, _ := rawProfile.(map[string]any)
+		delete(p, "configVersion")
+		delete(p, "performance")
+		delete(p, "lighting")
+	}
+	raw, err = json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = s
+	reopened, err := Open(path, backupDir)
+	if err != nil {
+		t.Fatalf("Open with pre-feature profile: %v", err)
+	}
+	p := reopened.Snapshot().Profiles[0]
+	if p.ConfigVersion != ProfileConfigVersion {
+		t.Fatalf("config version = %d", p.ConfigVersion)
+	}
+	wantPerformance := holtek.DefaultPerformanceConfig()
+	if p.Performance != wantPerformance {
+		t.Fatalf("performance defaults = %+v, want %+v", p.Performance, wantPerformance)
+	}
+	wantLighting := holtek.DefaultLightingConfig()
+	if p.Lighting != wantLighting {
+		t.Fatalf("lighting defaults = %+v, want %+v", p.Lighting, wantLighting)
+	}
+}
+
+func TestSavePreservesPerformanceAndLighting(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	p := s.Snapshot().Profiles[0]
-	m := macro.Macro{ID: "m1", Name: "Copy paste", Repeat: macro.Repeat{Count: 2, IntervalMs: 100},
-		Steps: []macro.Step{{Kind: macro.KeyDown, Code: 29}, {Kind: macro.KeyDown, Code: 46}, {Kind: macro.KeyUp, Code: 46}, {Kind: macro.KeyUp, Code: 29}}}
-	p.Macros = []macro.Macro{m}
+	p.Performance.PollingRate = 500
+	p.Performance.DPI.Stages[0] = 1200
+	p.Performance.DPI.ActiveStage = 1
+	p.Performance.DPI.Colors[0] = [3]int{1, 2, 3}
+	p.Lighting.Mode = 9
+	p.Lighting.Brightness = 128
+	p.Lighting.Length = 4
+	p.Lighting.LoopColor = false
+	p.Lighting.FixedColor = [3]int{4, 5, 6}
 	saved, err := s.SaveProfile(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(saved.Macros) != 1 || saved.Macros[0].Name != m.Name {
-		t.Fatalf("macros were not saved: %+v", saved.Macros)
+	if saved.Performance != p.Performance || saved.Lighting != p.Lighting {
+		t.Fatalf("feature settings changed across save: %+v / %+v", saved.Performance, saved.Lighting)
 	}
-	// Returned values must be deep copies: mutating them must not change the store.
-	saved.Macros[0].Steps[0].Code = 1
-	got, ok := s.Profile(p.ID)
-	if !ok {
-		t.Fatal("profile not found")
+}
+
+func TestSaveAllowsDPIRangeCrossing(t *testing.T) {
+	// Captures 59-62 show the official driver moving a stage between the
+	// standard and extended ranges. A local profile must be allowed to store
+	// those same configurations.
+	s, _, _ := newTestStore(t)
+	p := s.Snapshot().Profiles[0]
+	p.Performance.DPI.Stages[7] = 12000
+	saved, err := s.SaveProfile(p)
+	if err != nil {
+		t.Fatalf("high-to-low DPI crossing rejected: %v", err)
 	}
-	if got.Macros[0].Steps[0].Code != m.Steps[0].Code {
-		t.Fatal("the store returned shared macro step storage")
+	if saved.Performance.DPI.Stages[7] != 12000 {
+		t.Fatalf("saved DPI stage 8 = %d, want 12000", saved.Performance.DPI.Stages[7])
 	}
-	dup, err := s.Duplicate(p.ID, "Macro copy")
+	p = s.Snapshot().Profiles[0]
+	p.Performance.DPI.Stages[6] = 15000
+	saved, err = s.SaveProfile(p)
+	if err != nil {
+		t.Fatalf("low-to-high DPI crossing rejected: %v", err)
+	}
+	if saved.Performance.DPI.Stages[6] != 15000 {
+		t.Fatalf("saved DPI stage 7 = %d, want 15000", saved.Performance.DPI.Stages[6])
+	}
+}
+
+func TestResetRestoresCapturedFeatureDefaults(t *testing.T) {
+	s, _, _ := newTestStore(t)
+	p := s.Snapshot().Profiles[0]
+	p.Performance.PollingRate = 125
+	p.Lighting.Mode = 0
+	if _, err := s.SaveProfile(p); err != nil {
+		t.Fatal(err)
+	}
+	reset, err := s.Reset(p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(dup.Macros) != 1 || dup.Macros[0].Name != m.Name {
-		t.Fatal("duplicate did not copy software macros")
+	if reset.Performance != holtek.DefaultPerformanceConfig() || reset.Lighting != holtek.DefaultLightingConfig() {
+		t.Fatalf("reset feature config = %+v / %+v", reset.Performance, reset.Lighting)
 	}
-	exp, err := s.Export(p.ID)
+}
+
+func TestDuplicateAndExportPreserveFeatureFields(t *testing.T) {
+	s, _, _ := newTestStore(t)
+	p := s.Snapshot().Profiles[0]
+	p.Performance.PollingRate = 250
+	p.Performance.DPI.Stages[1] = 1700
+	p.Lighting.Mode = 1
+	p.Lighting.FixedColor = [3]int{10, 20, 30}
+	saved, err := s.SaveProfile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dup, err := s.Duplicate(saved.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dup.Performance != saved.Performance || dup.Lighting != saved.Lighting || dup.ConfigVersion != saved.ConfigVersion {
+		t.Fatalf("duplicate lost feature settings: %+v", dup)
+	}
+	exp, err := s.Export(saved.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,18 +544,162 @@ func TestMacrosRoundTripCloneExportAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(imported.Macros) != 1 || imported.Macros[0].ID != m.ID {
-		t.Fatalf("import did not preserve macros: %+v", imported.Macros)
+	if imported.Performance != saved.Performance || imported.Lighting != saved.Lighting {
+		t.Fatalf("import lost feature settings: %+v / %+v", imported.Performance, imported.Lighting)
 	}
-	// Invalid and duplicate macros must be rejected without touching the store.
-	bad := p
-	bad.Macros = []macro.Macro{{ID: "bad", Name: "Bad", Steps: []macro.Step{{Kind: macro.KeyDown, Code: 0}}}}
-	if _, err := s.SaveProfile(bad); err == nil {
-		t.Fatal("invalid macro was accepted")
+}
+
+func TestSaveRejectsProtectedButtonChanges(t *testing.T) {
+	s, _, _ := newTestStore(t)
+	for _, tc := range []struct {
+		number int
+		entry  holtek.Entry
+	}{
+		{holtek.ProtectedLeftButton, holtek.Forward},
+		{holtek.ProtectedRightButton, holtek.Back},
+	} {
+		p := s.Snapshot().Profiles[0]
+		slot, err := holtek.SlotForPhysicalButton(tc.number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Buttons[slot-1] = tc.entry
+		if _, err := s.SaveProfile(p); err == nil {
+			t.Fatalf("changing button %d was accepted", tc.number)
+		} else if !strings.Contains(err.Error(), "locked") {
+			t.Fatalf("button %d error = %v, want a locked-button explanation", tc.number, err)
+		}
 	}
-	dupIDs := p
-	dupIDs.Macros = []macro.Macro{m, m}
-	if _, err := s.SaveProfile(dupIDs); err == nil {
-		t.Fatal("duplicate macro IDs were accepted")
+	if got := s.Snapshot().Profiles[0].Buttons; !got.Equal(holtek.DefaultButtonTable()) {
+		t.Fatal("rejected protected-button edit changed the stored table")
+	}
+}
+
+func TestImportRejectsProtectedButtonChangesInCurrentFormat(t *testing.T) {
+	s, _, _ := newTestStore(t)
+	p := s.Snapshot().Profiles[0]
+	slot, err := holtek.SlotForPhysicalButton(holtek.ProtectedLeftButton)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Buttons[slot-1] = holtek.Forward
+	raw, err := json.Marshal(ProfileExport{Format: ProfileExportFormat, SchemaVersion: ProfileExportSchema, Profile: p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Import(raw); err == nil {
+		t.Fatal("import with a changed Button 12 was accepted")
+	}
+	if len(s.Snapshot().Profiles) != 1 {
+		t.Fatal("rejected import was added to the store")
+	}
+}
+
+func TestImportLegacyLayersMigratesToCapturedDefaults(t *testing.T) {
+	s, _, _ := newTestStore(t)
+	doc := map[string]any{
+		"format":        ProfileExportFormat,
+		"schemaVersion": ProfileExportSchema,
+		"profile": map[string]any{
+			"id":            "legacy",
+			"name":          "Legacy",
+			"layers":        []any{holtek.LegacyArgusDefaultTable(), holtek.Table{}},
+			"configVersion": 1,
+			"performance":   holtek.DefaultPerformanceConfig(),
+			"lighting":      holtek.DefaultLightingConfig(),
+		},
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported, err := s.Import(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := holtek.DefaultButtonTable(); !imported.Buttons.Equal(want) {
+		t.Fatal("legacy reference defaults were not migrated to the captured SM809 defaults")
+	}
+	exp, err := s.Export(imported.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exported, err := json.Marshal(exp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(exported), `"layers"`) {
+		t.Fatalf("new export still contains a layers field: %s", exported)
+	}
+	if !strings.Contains(string(exported), `"buttons"`) {
+		t.Fatalf("new export has no buttons field: %s", exported)
+	}
+}
+
+func TestOpenMigratesLegacyStoreProfile(t *testing.T) {
+	_, path, backupDir := newTestStore(t)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, rawProfile := range doc["profiles"].([]any) {
+		p := rawProfile.(map[string]any)
+		delete(p, "buttons")
+		p["layers"] = []any{holtek.LegacyArgusDefaultTable(), holtek.Table{}}
+		p["configVersion"] = 1
+	}
+	raw, err = json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(path, backupDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := reopened.Snapshot().Profiles[0]
+	if want := holtek.DefaultButtonTable(); !p.Buttons.Equal(want) {
+		t.Fatal("legacy store was not migrated to the captured SM809 defaults")
+	}
+	if p.ConfigVersion != ProfileConfigVersion {
+		t.Fatalf("migrated config version = %d, want %d", p.ConfigVersion, ProfileConfigVersion)
+	}
+}
+
+func TestImportLegacyLayersRejectsProtectedButtonChange(t *testing.T) {
+	s, _, _ := newTestStore(t)
+	table := holtek.DefaultButtonTable()
+	slot, err := holtek.SlotForPhysicalButton(holtek.ProtectedLeftButton)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table[slot-1] = holtek.Forward
+	doc := map[string]any{
+		"format":        ProfileExportFormat,
+		"schemaVersion": ProfileExportSchema,
+		"profile": map[string]any{
+			"id":            "legacy-bad",
+			"name":          "Legacy bad",
+			"layers":        []any{table, holtek.Table{}},
+			"configVersion": 1,
+			"performance":   holtek.DefaultPerformanceConfig(),
+			"lighting":      holtek.DefaultLightingConfig(),
+		},
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Import(raw); err == nil {
+		t.Fatal("legacy import with a changed Button 12 was accepted")
+	}
+	if len(s.Snapshot().Profiles) != 1 {
+		t.Fatal("rejected legacy import was added to the store")
 	}
 }

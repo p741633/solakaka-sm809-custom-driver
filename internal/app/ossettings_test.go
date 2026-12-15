@@ -99,6 +99,15 @@ func (osTestBackend) Verify(ctx context.Context, d usb.Device) device.Compatibil
 func (osTestBackend) WriteLayer(ctx context.Context, d usb.Device, layer int, table holtek.Table) error {
 	return nil
 }
+func (osTestBackend) ApplyPollingRate(ctx context.Context, d usb.Device, hz int) error {
+	return nil
+}
+func (osTestBackend) ApplyDPI(ctx context.Context, d usb.Device, cfg holtek.DPIConfig) error {
+	return nil
+}
+func (osTestBackend) ApplyLighting(ctx context.Context, d usb.Device, cfg holtek.LightingConfig) error {
+	return nil
+}
 func (osTestBackend) ReadFeature(ctx context.Context, d usb.Device) (device.FeatureProbe, error) {
 	return device.FeatureProbe{
 		DeviceID: d.Fingerprint(), SysfsName: d.SysfsName,
@@ -220,7 +229,16 @@ func TestCapabilityMatrixSeparatesOSAndFirmware(t *testing.T) {
 	for _, c := range Capabilities() {
 		byFeature[c.Feature] = c
 	}
-	for _, name := range []string{"DPI", "DPI stages", "Lighting On/Off", "RGB", "Lighting effects", "Polling Rate", "Debounce / Key Response", "Hardware Macros"} {
+	for _, name := range []string{"DPI", "DPI stages", "Lighting On/Off", "RGB", "Lighting effects", "Polling Rate"} {
+		c, ok := byFeature[name]
+		if !ok {
+			t.Fatalf("capability %q is missing", name)
+		}
+		if !c.Implemented || !c.ProtocolIdentified || c.HardwareVerified || c.Status != CapImplementedNotVerified {
+			t.Fatalf("%s must be implemented but not hardware verified: %+v", name, c)
+		}
+	}
+	for _, name := range []string{"Debounce / Key Response"} {
 		c, ok := byFeature[name]
 		if !ok {
 			t.Fatalf("capability %q is missing", name)
@@ -229,7 +247,7 @@ func TestCapabilityMatrixSeparatesOSAndFirmware(t *testing.T) {
 			t.Fatalf("%s must not claim implementation or hardware verification: %+v", name, c)
 		}
 	}
-	for _, name := range []string{"Software Macros (Host-side)", "Physical button-to-slot mapping"} {
+	for _, name := range []string{"Physical button-to-slot mapping"} {
 		c, ok := byFeature[name]
 		if !ok {
 			t.Fatalf("capability %q is missing", name)
@@ -242,6 +260,18 @@ func TestCapabilityMatrixSeparatesOSAndFirmware(t *testing.T) {
 		c := byFeature[name]
 		if !c.Implemented || c.HardwareVerified || c.Status != CapImplementedNotVerified {
 			t.Fatalf("%s must be an OS implementation, not hardware verified: %+v", name, c)
+		}
+	}
+	if c := byFeature["Enhance pointer precision"]; !c.Implemented || c.ProtocolIdentified || c.HardwareVerified || c.Status != CapImplementedNotVerified {
+		t.Fatalf("Enhance pointer precision must be a host-only implementation: %+v", c)
+	}
+	if c := byFeature["Scroll one page"]; c.Implemented || c.ProtocolIdentified || c.Status != CapHostSettingUnavailable {
+		t.Fatalf("Scroll one page must be recorded as an unavailable host setting: %+v", c)
+	}
+	for _, name := range []string{"Distance / Lift-off", "32,000 DPI"} {
+		c := byFeature[name]
+		if c.Implemented || c.ProtocolIdentified || c.HardwareVerified || c.Status != CapUnknown {
+			t.Fatalf("%s must remain unimplemented and unverified: %+v", name, c)
 		}
 	}
 }

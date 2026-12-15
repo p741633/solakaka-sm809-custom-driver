@@ -15,13 +15,6 @@
   properties are used.
 - Hardware button assignments are sent to and executed by the mouse firmware,
   so they work without the application and independently of the compositor.
-- **Software Macro (Host-side)** is a separate, explicitly labelled feature.
-  Playback uses Linux uinput, which delivers real input events through
-  libinput/KWin under Wayland. Recording reads Linux evdev input. No X11 tool
-  or global hook is used. Macro definitions stay in the application profile.
-- The app cannot make another window focused under Wayland. Playback therefore
-  starts after an optional start delay; the user presses Play and switches to
-  the target window. This limitation is stated in the Macros page.
 - The window and its input widgets use the native Wayland backend when a
   usable Wayland socket is present.
 
@@ -79,22 +72,19 @@ desktop entry and application identity.
   automatic profile switching is implemented.
 - Autostart. There is no background behavior that would justify it.
 - On-screen display, battery widget, software button mode, program rules, text
-  typing, program launching and background macro triggers. These belonged to
-  the Windows SM809 Pro product and are not supported by this Holtek firmware
-  according to the available protocol evidence. Software macros are triggered
-  explicitly from the Macros page; there is no global button/keyboard trigger
-  and no tray daemon.
+  typing and program launching. These belonged to the Windows SM809 Pro
+  product and are not supported by this Holtek firmware according to the
+  available protocol evidence.
 - Any use of GNOME-only components. GTK/WebKit are used as Linux-native
   libraries; the desktop integration is KDE/freedesktop-oriented.
 
 ## OS pointer settings versus mouse firmware
 
-The Performance page separates two layers:
+The Performance page separates two levels:
 
 - **Mouse firmware**: polling-rate, debounce/sensor values, DPI and lighting.
   The official-driver captures provide partial command evidence but not a
   complete safe command set, so the page does not offer value controls.
-  Software macros are host-side and not in this section.
 - **KDE/KWin host settings**: pointer acceleration, scroll factor, natural
   scrolling and the global double-click interval. These are real
   Linux desktop settings, applied through KWin's own D-Bus objects and KDE's
@@ -123,43 +113,6 @@ Plasma/KWin versions, display variables, uid/gid/groups, config/state/data
 paths, the udev check and device/permission state. It does not include the API
 token.
 
-### Software macro permissions
-
-The software macro engine needs two different host permissions:
-
-| Operation | Device | What it allows | Suggested access |
-|---|---|---|---|
-| Playback | `/dev/uinput` | Create a virtual input device and inject keyboard/mouse events | A udev rule granting the active user/group write access, or the distribution's existing `uaccess` ACL |
-| Recording | `/dev/input/event*` | Read physical keyboard/mouse events | Membership of the `input` group (or a targeted ACL) |
-
-These are security-sensitive. Read access to input devices is keylogging
-capability; write access to uinput is input-injection capability. The app
-never asks for root, never installs these rules itself, and reports missing
-permissions in the Macros page and in diagnostics. A typical trusted
-single-user KDE desktop can use:
-
-```bash
-# Playback: allow the active session to use /dev/uinput
-sudo groupadd -f uinput
-sudo usermod -aG uinput "$USER"
-echo 'KERNEL=="uinput", SUBSYSTEM=="misc", MODE="0660", GROUP="uinput", OPTIONS+="static_node=uinput"' \
-  | sudo tee /etc/udev/rules.d/70-sm809-uinput.rules
-sudo udevadm control --reload-rules
-sudo udevadm trigger --name-match=uinput
-
-# Recording: read physical input events
-sudo usermod -aG input "$USER"
-```
-
-Log out and back in after changing group membership. If a rule/ACL is already
-present (some desktops grant `/dev/uinput` through `uaccess`), no change is
-needed. The app checks access at runtime and shows the exact error. Manually
-created macros can be saved and edited even when recording is unavailable.
-
-The diagnostics export includes the host input-device names and paths and the
-permission errors, because those are needed to explain a recording failure.
-It never includes captured keystrokes or mouse events.
-
 ## Security boundaries
 
 - The API binds to `127.0.0.1` only and requires a random 128-bit token supplied
@@ -168,16 +121,14 @@ It never includes captured keystrokes or mouse events.
 - No raw USB command console is exposed.
 - The file dialogs are user-mediated. The bound save/open functions are only
   available to the local page.
-- Only the captured button-table write sequence (0x83 handshake, 0x12 block,
-  0x08 commit) can be sent as configuration; no DPI, lighting, polling,
-  performance or macro configuration write is implemented.
-- The Device page exposes a read-only GET_REPORT diagnostic and the observed
-  0x83/GET_REPORT read handshake. The handshake does not send the 0x03 token
-  echo, a 0x12 block or the 0x08 commit. Neither diagnostic is a
-  configuration read-back.
-- Software-macro playback and recording require an explicit click. There is no
-  automatic playback at startup, no macro execution from a scanned/imported
-  profile, and no background trigger. Macro steps are validated and bounded
-  before playback.
+- Configuration writes are limited to the captured button-table sequence
+  (0x83 handshake, 0x12 block, 0x08 commit) and the feature-only DPI, polling
+  and lighting sequences documented in `docs/usb-protocol.md`. Performance
+  sensor/debounce values, the vendor high-range flag and other uncaptured
+  commands are not sent.
+- The read-only GET_REPORT and 0x83/GET_REPORT handshake diagnostics remain
+  available through the CLI and the internal API; they are not exposed in the
+  normal UI. The handshake does not send the 0x03 token echo, a 0x12 block or
+  the 0x08 commit. Neither diagnostic is a configuration read-back.
 - The app never writes at startup, on scanning, on verification, on browsing,
-  on selecting a profile or on switching a layer.
+  on selecting a profile or a button.

@@ -3,36 +3,97 @@ package holtek
 import "testing"
 
 func TestUnknownEntryIsPreserved(t *testing.T) {
-	layer2, err := ReferenceDefaultLayer(2)
+	unknown := Entry{0x0c, 0x00, 0x00, 0x00}
+	table := DefaultButtonTable()
+	table[7] = unknown
+	b, err := TableFromBytes(table.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if layer2[0] != (Entry{0x0c, 0x00, 0x00, 0x00}) {
-		t.Fatalf("layer 2 entry 1 = %x, want preserved 0x0c entry", layer2[0])
+	if b[7] != unknown {
+		t.Fatalf("unknown entry = %x, want the preserved 0x0c entry", b[7])
 	}
-	if got := CodeLabel(layer2[0]); got != "Unknown function (0c000000)" {
+	if got := CodeLabel(unknown); got != "Unknown function (0c000000)" {
 		t.Fatalf("CodeLabel = %q", got)
 	}
 }
 
-func TestSafetyRequiresPrimaryClick(t *testing.T) {
-	table, _ := ReferenceDefaultLayer(1)
-	// Remove the left click but keep another click: allowed by the reference's
-	// broader rule; this port still requires a primary click.
-	table[0] = Disabled
-	if err := ValidateForWrite(table); err != nil {
-		t.Fatalf("right/middle clicks should satisfy the primary-click guard: %v", err)
+func TestProtectedButtonsAreEnforced(t *testing.T) {
+	table := DefaultButtonTable()
+	leftSlot, _ := SlotForPhysicalButton(ProtectedLeftButton)
+	rightSlot, _ := SlotForPhysicalButton(ProtectedRightButton)
+
+	changedLeft := table
+	changedLeft[leftSlot-1] = Forward
+	if err := ValidateForWrite(changedLeft); err == nil {
+		t.Fatal("a changed Button 12 (Left Click) was accepted")
 	}
-	// Remove all primary clicks, leaving only forward/back.
-	table[1] = Forward
-	table[2] = Back
-	if err := ValidateForWrite(table); err == nil {
-		t.Fatal("table with no primary click was accepted")
+	changedRight := table
+	changedRight[rightSlot-1] = Back
+	if err := ValidateForWrite(changedRight); err == nil {
+		t.Fatal("a changed Button 13 (Right Click) was accepted")
+	}
+	if err := ValidateProtectedButtons(table); err != nil {
+		t.Fatalf("factory defaults must satisfy the protected-button guard: %v", err)
+	}
+	// Other buttons remain configurable.
+	edited := table
+	edited[4] = Forward
+	if err := ValidateForWrite(edited); err != nil {
+		t.Fatalf("editing a configurable button was rejected: %v", err)
 	}
 	// Remove all clicks entirely.
 	empty := Table{}
 	if err := ValidateForWrite(empty); err == nil {
 		t.Fatal("empty table was accepted")
+	}
+}
+
+func TestFactoryDefaultMapping(t *testing.T) {
+	// Expected factory function for every physical button, from the task's
+	// verified SM809 mapping and the capture-19 reset table.
+	want := map[int]Entry{
+		1:  ShowDesktop,
+		2:  Button2Key,
+		3:  Button3Key,
+		4:  Forward,
+		5:  Button5Key,
+		6:  Button6Key,
+		7:  Button7Key,
+		8:  Button8Key,
+		9:  Back,
+		10: FireClick,
+		11: MyComputer,
+		12: LeftClick,
+		13: RightClick,
+		14: MiddleClick,
+		15: DPIPlus,
+		16: DPIMinus,
+	}
+	table := DefaultButtonTable()
+	for number, entry := range want {
+		slot, err := SlotForPhysicalButton(number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if table[slot-1] != entry {
+			t.Errorf("physical button %d (slot %d) = %x, want %x", number, slot, table[slot-1], entry)
+		}
+	}
+	if got := CodeLabel(table[0]); got != "Left Click" {
+		t.Errorf("CodeLabel(left click) = %q", got)
+	}
+	locked := 0
+	for _, pb := range PhysicalButtons() {
+		if pb.Locked {
+			locked++
+			if pb.Number != ProtectedLeftButton && pb.Number != ProtectedRightButton {
+				t.Errorf("unexpected locked button %d", pb.Number)
+			}
+		}
+	}
+	if locked != 2 {
+		t.Fatalf("locked physical buttons = %d, want 2", locked)
 	}
 }
 
@@ -80,14 +141,11 @@ func TestForwardBackTargetSemanticsPreserveReferenceBytes(t *testing.T) {
 	if Back != (Entry{0x01, 0x00, 0xf3, 0x00}) {
 		t.Fatalf("Back = %x, want the target-captured 01 00 f3", Back)
 	}
-	layer, err := ReferenceDefaultLayer(1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The Argus reference default bytes are preserved even though the target
-	// capture labels assign f4 to forward and f3 to back.
-	if layer[3] != (Entry{0x01, 0x00, 0xf4, 0x00}) || layer[4] != (Entry{0x01, 0x00, 0xf3, 0x00}) {
-		t.Fatalf("reference default slots 4/5 = %x/%x, want f4/f3", layer[3], layer[4])
+	table := DefaultButtonTable()
+	forwardSlot, _ := SlotForPhysicalButton(4)
+	backSlot, _ := SlotForPhysicalButton(9)
+	if table[forwardSlot-1] != Forward || table[backSlot-1] != Back {
+		t.Fatalf("default forward/back = %x/%x, want f4/f3", table[forwardSlot-1], table[backSlot-1])
 	}
 }
 

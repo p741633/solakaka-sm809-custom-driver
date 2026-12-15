@@ -6,10 +6,15 @@
 > statements: the target key is `FB1570` (not `FB1313`), the 0x83/GET_REPORT/
 > 0x03 handshake is captured, the physical button-to-slot mapping and many
 > button encodings are capture-derived, partial evidence exists for DPI
-> (`0x11`/`0x10`), lighting (`0x0d`) and polling (`0x01`), and software macros
-> are implemented as a host-side uinput/evdev feature. Hardware writes for
-> DPI, lighting and polling are still not implemented because the evidence is
-> incomplete.
+> (`0x11`/`0x10`), lighting (`0x0d`) and polling (`0x01`). Captures 19–58 (see
+> [usb-protocol.md](usb-protocol.md)) add complete polling-rate, DPI and
+> lighting protocols; captures 59–75 add high-DPI writes up to 24000 DPI,
+> profile-switch transactions and the YO-YO/Marbles parameter evidence;
+> captures 76–92 change the vendor Mouse-page performance controls and add no
+> USB configuration field (they rewrite the same transaction). The
+> corresponding feature writes are implemented in this checkout but have not
+> been hardware-verified. The audit text below is retained as the earlier
+> pre-capture analysis.
 
 
 
@@ -56,11 +61,11 @@ The only path that reaches the mouse configuration interface is the
 button-table path:
 
 ```text
-Buttons page (web/app.js)
+Keys page (web/app.js)
   -> draft / Save profile (POST /api/profile/save)
-  -> Write layer (POST /api/profile/apply, explicit acknowledgement)
+  -> Apply button table (POST /api/profile/apply, explicit acknowledgement)
   -> app.Server.apply (internal/app/apply.go)
-  -> device.Manager.ApplyLayer (internal/device/manager.go)
+  -> device.Manager.ApplyTable (internal/device/manager.go)
   -> device.RealBackend.WriteLayer (internal/device/backend.go)
   -> holtek.WriteLayer (internal/holtek/writer.go)
   -> USBFS SET_REPORT + two interrupt OUT transfers + SET_REPORT
@@ -71,7 +76,7 @@ The feature pages before this pass were a different, deliberately short
 chain:
 
 ```text
-DPI / Lighting / Performance / Macros tab
+DPI / Lighting / Performance tab
   -> viewUnsupported() informational page (web/app.js)
   -> no API, no backend, no USB transfer
 ```
@@ -152,7 +157,7 @@ The task splits this into several different kinds of setting:
 | Mouse movement speed | Operating system | Implemented as KDE/KWin per-device `pointerAcceleration`. It is not sensor DPI. |
 | Scroll speed | Operating system | Implemented as KDE/KWin per-device `scrollFactor` using Plasma's preset list. |
 | Double-click speed | Operating system (global) | Implemented as the global KDE `DoubleClickInterval` in `kdeglobals` (100–2000 ms). This is not firmware debounce. |
-| Debounce / key response | Mouse firmware | No command. Per-button rapid-fire interval/count exists in the button table; it is not a global debounce setting. |
+| Debounce / key response | Mouse firmware | No command. Captures 90–92 change the vendor Key Response with no USB payload change, so it is host-level in the captured utility. Per-button rapid-fire interval/count exists in the button table and is not a global debounce setting. |
 
 The new OS path is:
 
@@ -190,9 +195,9 @@ labelled as such throughout the UI and the capability matrix.
   polling / lighting cycle and clicks; it cannot encode a sequence. The
   original Windows utility's macro editor (for the Beken SM809) is not
   evidence for hardware macro support on this device.
-- **What changed:** no macro engine was added. The Macros page remains an
-  explanation. The capability matrix distinguishes hardware macros (unknown)
-  from software macros (UI only, not implemented).
+- **What changed:** macro configuration is not part of the application, which
+  exposes only hardware configuration features. No macro engine, page or
+  profile data is implemented.
 - **Software macro feasibility:** a host macro engine is technically feasible
   on Wayland, but it would need:
   - a Wayland-compatible injection path (xdg-desktop-portal RemoteDesktop,
@@ -218,7 +223,7 @@ labelled as such throughout the UI and the capability matrix.
 | Interface 2 report descriptor content | **Hardware verified** | Read through USBFS; matches the Argus descriptor byte-for-byte. |
 | 8-byte feature report transport (SET/GET, report 0, interface 2) | Confirmed by reference and hardware read | GET_REPORT hardware capture obtained; SET_REPORT not sent. |
 | FB1313 cipher | Confirmed from reference source and known-vector tests | Not yet confirmed on a real write. |
-| Button table 16×4 bytes, layers 1/2 | Confirmed from reference | Write sequence identified but not executed. |
+| Button table 16×4 bytes, active block 1 | Confirmed by target captures | The app stores one active table; the former layer 1/2 selector was removed. Capture 19 supplies the SM809 factory defaults. Write sequence identified but not executed. |
 | 0x12 header / 0x08 commit | Confirmed from reference | Not executed on hardware. |
 | 0x83 block read / 0x03 write | Observed in the Argus reference's driver investigation | Addressing, payload and reply semantics unknown; **not implemented and not sent.** |
 | DPI value/stage commands | Unknown | No command in the verified protocol. |
@@ -253,8 +258,6 @@ the application's Device and feature pages. The short version:
 | Scroll speed (OS) | Implemented but not hardware verified (not firmware) |
 | Double-click speed (OS) | Implemented but not hardware verified (not firmware) |
 | Debounce / key response | Unknown / Requires investigation |
-| Hardware macros | Unknown / Requires investigation |
-| Software macros | UI only |
 | Profile switching (software profiles) | Implemented but not hardware verified |
 | Factory reset | Unknown / Requires investigation |
 
@@ -306,14 +309,14 @@ the KWin/KConfig read-back.
 
 ## 7. What is still missing
 
-The information needed for DPI/lighting/polling/macro host commands is:
+The information needed for DPI/lighting/polling host commands is:
 
 1. the address and length parameters of the Argus `0x83` block-read and
    `0x03` block-write commands;
 2. the reply format with a valid checksum (or a documented reason it is
    checksum-free);
-3. a captured official-utility session that changes DPI, lighting, polling
-   rate and a macro, recording every SET_FEATURE, GET_REPORT and OUT packet;
+3. a captured official-utility session that changes DPI, lighting and polling
+   rate, recording every SET_FEATURE, GET_REPORT and OUT packet;
 4. confirmation that those commands apply to this exact firmware, not just
    the PCYes Argus (`04d9:a09f` is shared by several OEMs);
 5. a way to read the existing table before writing, or an explicit user

@@ -1,5 +1,11 @@
 # SM809 Wired — USBPcap evidence and protocol findings
 
+> Captures 00–18 are analysed here. Captures 19–92 (DPI, polling rate,
+> lighting, profile operations and the Mouse-page performance controls) are
+> analysed in [`usb-protocol.md`](usb-protocol.md). The complete file
+> inventory, including duplicate and missing numbers, is in
+> [`CAPTURE_INVENTORY.md`](CAPTURE_INVENTORY.md).
+
 This document is the primary evidence record for the SOLAKAKA SM809 Wired
 target (`04d9:a09f`, bcdDevice `03.01`, manufacturer `E-Signal`, product
 `USB Gaming Mouse`). It records what the official Windows driver actually sent
@@ -182,8 +188,8 @@ The mapping is derived from the captured per-button changes. Slot numbers are
 
 | Physical button | Block-1 slot | Capture | Change observed |
 |---|---:|---|---|
-| 12 | 1 | (not edited in captures) | left click, present in the untouched layer-3 table |
-| 13 | 2 | (not edited) | right click, present in layer 3 |
+| 12 | 1 | (not edited in captures) | left click, present in the untouched block-3 table |
+| 13 | 2 | (not edited) | right click, present in block 3 |
 | 14 | 3 | 14 | middle click → mute |
 | 15 | 4 | 15 | DPI+ → DPI− |
 | 16 | 5 | 16 | DPI− → DPI+ |
@@ -201,14 +207,14 @@ The mapping is derived from the captured per-button changes. Slot numbers are
 
 Confidence: the mappings for buttons 1–3, 5–8 and 10–16 are supported by a
 direct write difference in their own capture. Buttons 4 and 9 are supported by
-the capture labels and by the untouched layer-3 table, which has `01 00 f4`
+the capture labels and by the untouched block-3 table, which has `01 00 f4`
 in slot 9 and `01 00 f3` in slot 12. The `04-button4` capture itself already
 contains copy in slot 9, so its diff from capture 03 is slot 12; the label and
-layer-3 table are what associate button 4 with slot 9 and button 9 with slot
+block-3 table are what associate button 4 with slot 9 and button 9 with slot
 12. The application marks this mapping as capture-derived, not as a
 manufacturer-published table.
 
-The untouched layer-3 table also gives the evidence for the forward/back
+The untouched block-3 table also gives the evidence for the forward/back
 codes: the driver labels physical button 4 "forward" and its untouched slot 9
 contains `01 00 f4`; it labels button 9 "backward" and its untouched slot 12
 contains `01 00 f3`. This is the reverse of the Argus reference's f3/f4
@@ -306,8 +312,8 @@ There is no file in `./usbpcap` whose name refers to macro creation, and no
 capture contains a macro upload/erase/playback command. The 18 action captures
 show only the configuration transaction above. This supports (but does not by
 itself prove) the user's observation that the official Windows macro feature
-did not generate configuration traffic. The application therefore exposes
-**Software Macro (Host-side)** only and makes no onboard-macro claim.
+did not generate configuration traffic. The application does not expose macro
+configuration and makes no onboard-macro claim.
 
 ## 6. Evidence matrix
 
@@ -318,15 +324,22 @@ did not generate configuration traffic. The application therefore exposes
 | Button table | 01 frames 65–87; 06–16 table diffs | 0x12 index 1–4, 64-byte block, 0x08 commit | Write observed; no read | Implemented for the selected block; unverified result |
 | Physical button→slot | 06–16 | (table edits) | Write observed | Implemented; confidence notes in §5.3 |
 | Button function codes | 04–16 | (table edits) | Write observed | Implemented for the confirmed set; others from Argus |
-| DPI values | 18; `0x11` block | 0x11 index/count + block | Write observed; encoding incomplete | Not implemented |
-| DPI stage colours | 0x10 index 1 changes | 0x10 index/count + block | Write observed; semantics unknown | Not implemented |
-| Lighting mode / parameters | 03, 17; `0x0d` | 0x0d + 3 bytes | Write observed; parameters unknown | Not implemented |
-| Polling rate | 02; `0x01` | 0x01 + 1 byte | Write observed; only 2 points | Not implemented |
-| Performance / debounce / sensor | none | none | none | Not implemented |
-| Hardware macros | none | none | none | Not implemented; host-side only |
+| DPI values | 18; `0x11` block | 0x11 index/count + block | Write observed; encoding completed by 19–62 and vendor table | Implemented for 100–24000 DPI; not hardware verified |
+| DPI stage colours | 0x10 index 1 changes | 0x10 index/count + block | Write observed; role established by 19–58 | Implemented; not hardware verified |
+| Lighting mode / parameters | 03, 17; `0x0d` | 0x0d + 3 bytes | Write observed; 33–58 establish modes/parameters, 65–75 the YO-YO/Marbles speed field | Implemented; not hardware verified |
+| Polling rate | 02; `0x01` | 0x01 + 1 byte | Write observed; 22–25 establish all four rates | Implemented from 22–25; not hardware verified |
+| Performance / debounce / sensor | 76–92 (Mouse-page controls) | no differing command or payload | negative result: the vendor utility rewrites the identical profile configuration; these are host settings | Host equivalents only where an OS API exists; key response, scroll-one-page and lift-off remain unimplemented |
+| Hardware macros | none | none | none | Not implemented |
 | Configuration read-back | none | 0x83 returns only a token | Read transfer observed, no config | Not implemented |
 
 ## 7. Unknowns and what additional evidence is needed
+
+Captures 19–92 and [`usb-protocol.md`](usb-protocol.md) resolve the DPI,
+lighting and polling-rate items below. The list is retained as the 00–18
+record of what was missing at that point. The high-DPI flag command, vendor
+`0x04`, vendor `0x8b`, minimal-write acceptance, onboard profiles and
+read-back remain open. Captures 76–92 resolve the vendor Mouse-page
+performance controls as host-level in the captured utility.
 
 To safely implement more host-side hardware controls, the following evidence
 would be required:
@@ -341,15 +354,13 @@ would be required:
    with the exact 0x01 argument and the current-rate read path if one exists.
 4. **Performance**: labelled captures for any sensor, lift-off, debounce or
    power settings that the vendor driver actually writes.
-5. **Button layers**: edits in table blocks 2–4, to establish which block is
-   which user layer and to verify that a single-block write preserves the
-   others.
-6. **Macros**: an official-driver capture while creating, uploading and using
-   an onboard macro, or a vendor document describing the macro area. Until
-   then, hardware macro storage stays unsupported.
-7. **Read-back**: any tool or protocol capture that returns the current table
+5. **Button table blocks**: edits in table blocks 2–4, to establish their
+   roles and to verify that a single-block write preserves the others. The
+   application intentionally writes only block 1, matching the only block the
+   vendor driver edits on button reassignment.
+6. **Read-back**: any tool or protocol capture that returns the current table
    or setting values. A 0x83 token is not a read-back.
-8. **Minimal write acceptance**: a capture in which the vendor driver (or a
+7. **Minimal write acceptance**: a capture in which the vendor driver (or a
    controlled USB proxy) sends only one block and then commits, to confirm
    that the omitted 0x02/0x01/0x0b/0x0c/0x0d commands are not required and
    that omitted blocks are untouched.
@@ -359,12 +370,17 @@ would be required:
 - The application uses the target key `FB1570`, verifies it with a read-only
   0x83/GET_REPORT handshake before a write, and falls back to the Argus key
   only if the handshake proves it.
-- A write sends only the handshake, the selected 0x12 block, and the 0x08
-  commit. It does not send the other configuration blocks or the unknown
-  commands. This is the smallest sequence supported by the Argus reference's
-  button-table write and by the target captures.
-- No DPI, lighting, polling-rate, performance or macro bytes are written. The
-  evidence is recorded here so that this can be revisited when a safe,
-  complete command set is captured.
+- The button-table write sends only the handshake, the selected 0x12 block,
+  and the 0x08 commit. It does not send the other configuration blocks or the
+  unknown commands. This is the smallest sequence supported by the Argus
+  reference's button-table write and by the target captures.
+- Captures 19–92 added the DPI, polling-rate and lighting commands. The
+  application now has feature-only writes for those settings, documented in
+  [`usb-protocol.md`](usb-protocol.md). They use the same handshake and also
+  end with 0x08; they omit unrelated blocks. Their acceptance on the physical
+  mouse is not proven.
+- No performance/sensor/debounce or macro bytes are written. The vendor
+  high-range flag (0x07), vendor 0x04 and vendor 0x8b commands are absent from
+  all captures, including the high-DPI writes in 59–62, and are not sent.
 - Every result is reported as "transfer completed — unverified"; the mouse
   cannot be read back.

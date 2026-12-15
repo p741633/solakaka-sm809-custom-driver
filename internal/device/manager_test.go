@@ -21,6 +21,7 @@ type fakeBackend struct {
 	writes         int
 	readCalls      int
 	handshakeCalls int
+	featureCalls   int
 	writeErr       error
 }
 
@@ -49,6 +50,27 @@ func (f *fakeBackend) WriteLayer(ctx context.Context, d usb.Device, layer int, t
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.writes++
+	return f.writeErr
+}
+
+func (f *fakeBackend) ApplyPollingRate(ctx context.Context, d usb.Device, hz int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.featureCalls++
+	return f.writeErr
+}
+
+func (f *fakeBackend) ApplyDPI(ctx context.Context, d usb.Device, cfg holtek.DPIConfig) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.featureCalls++
+	return f.writeErr
+}
+
+func (f *fakeBackend) ApplyLighting(ctx context.Context, d usb.Device, cfg holtek.LightingConfig) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.featureCalls++
 	return f.writeErr
 }
 
@@ -329,5 +351,63 @@ func TestApplyHandshakeProbeRecordsTargetCapture(t *testing.T) {
 	}
 	if p.ChecksumValid {
 		t.Fatal("captured handshake response unexpectedly marked checksum-valid")
+	}
+}
+
+func TestFeatureWritesRequireVerifiedGate(t *testing.T) {
+	f := &fakeBackend{verifyState: "permission-denied"}
+	f.setDevices(devWithName("one"))
+	m := newTestManager(f)
+	if err := m.Rescan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ApplyPollingRate(context.Background(), 500); err == nil {
+		t.Fatal("polling write was allowed with a closed compatibility gate")
+	}
+	if _, err := m.ApplyDPI(context.Background(), holtek.DefaultPerformanceConfig().DPI); err == nil {
+		t.Fatal("DPI write was allowed with a closed compatibility gate")
+	}
+	if _, err := m.ApplyLighting(context.Background(), holtek.DefaultLightingConfig()); err == nil {
+		t.Fatal("lighting write was allowed with a closed compatibility gate")
+	}
+	if f.featureCalls != 0 {
+		t.Fatalf("backend feature calls = %d after blocked writes", f.featureCalls)
+	}
+}
+
+func TestFeatureWritesReachBackendWhenVerifiedAndValidateFirst(t *testing.T) {
+	f := &fakeBackend{}
+	f.setDevices(devWithName("one"))
+	m := newTestManager(f)
+	if err := m.Rescan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ApplyPollingRate(context.Background(), 2000); err == nil {
+		t.Fatal("unsupported polling rate accepted")
+	}
+	cfg := holtek.DefaultPerformanceConfig().DPI
+	cfg.Stages[0] = 1234
+	if _, err := m.ApplyDPI(context.Background(), cfg); err == nil {
+		t.Fatal("invalid DPI accepted")
+	}
+	lighting := holtek.DefaultLightingConfig()
+	lighting.Mode = 99
+	if _, err := m.ApplyLighting(context.Background(), lighting); err == nil {
+		t.Fatal("invalid lighting mode accepted")
+	}
+	if f.featureCalls != 0 {
+		t.Fatalf("invalid feature configurations reached backend: %d", f.featureCalls)
+	}
+	if _, err := m.ApplyPollingRate(context.Background(), 500); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ApplyDPI(context.Background(), holtek.DefaultPerformanceConfig().DPI); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ApplyLighting(context.Background(), holtek.DefaultLightingConfig()); err != nil {
+		t.Fatal(err)
+	}
+	if f.featureCalls != 3 {
+		t.Fatalf("backend feature calls = %d, want 3", f.featureCalls)
 	}
 }

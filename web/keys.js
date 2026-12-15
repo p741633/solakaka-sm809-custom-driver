@@ -4,29 +4,6 @@
 let LANG = 'en';
 const L = (ru, en) => (LANG === 'ru' ? ru : en);
 
-// HID keyboard usages by KeyboardEvent.code (physical key, layout independent).
-const HID = (() => {
-  const m = {};
-  for (let i = 0; i < 26; i++) m['Key' + String.fromCharCode(65 + i)] = 4 + i;
-  for (let i = 1; i <= 9; i++) m['Digit' + i] = 29 + i;
-  m.Digit0 = 39;
-  Object.assign(m, {
-    Enter: 40, Escape: 41, Backspace: 42, Tab: 43, Space: 44, Minus: 45, Equal: 46,
-    BracketLeft: 47, BracketRight: 48, Backslash: 49, Semicolon: 51, Quote: 52, Backquote: 53,
-    Comma: 54, Period: 55, Slash: 56, CapsLock: 57,
-    PrintScreen: 70, ScrollLock: 71, Pause: 72, Insert: 73, Home: 74, PageUp: 75, Delete: 76,
-    End: 77, PageDown: 78, ArrowRight: 79, ArrowLeft: 80, ArrowDown: 81, ArrowUp: 82,
-    NumLock: 83, NumpadDivide: 84, NumpadMultiply: 85, NumpadSubtract: 86, NumpadAdd: 87,
-    NumpadEnter: 88, Numpad0: 98, NumpadDecimal: 99, IntlBackslash: 100, ContextMenu: 101,
-    ControlLeft: 224, ShiftLeft: 225, AltLeft: 226, MetaLeft: 227,
-    ControlRight: 228, ShiftRight: 229, AltRight: 230, MetaRight: 231,
-  });
-  for (let i = 1; i <= 9; i++) m['Numpad' + i] = 88 + i;
-  for (let i = 1; i <= 12; i++) m['F' + i] = 57 + i;
-  for (let i = 13; i <= 24; i++) m['F' + i] = 91 + i; // F13 = 104
-  return m;
-})();
-
 // Language-neutral key cap names; the rest is translated in keyName().
 const HID_CAP = (() => {
   const n = {};
@@ -61,7 +38,7 @@ function keyName(c) {
   return t ? L(t[0], t[1]) : L('код ', 'code ') + c;
 }
 
-// Groups for key pickers (macro editor, combos).
+// Groups for the key combo picker.
 const KEY_GROUPS = () => [
   [L('Буквы', 'Letters'), Array.from({ length: 26 }, (_, i) => 4 + i)],
   [L('Цифры', 'Digits'), [30, 31, 32, 33, 34, 35, 36, 37, 38, 39]],
@@ -71,42 +48,40 @@ const KEY_GROUPS = () => [
   [L('F-клавиши', 'Function keys'), [58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]],
   [L('Цифровой блок', 'Numpad'), [83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99]],
 ];
-const MOUSE_KEYS = [240, 241, 242, 243, 244];
+// Physical SM809 mouse photograph embedded with the UI. Keep this local asset
+// instead of loading the product image from the network at runtime.
+const SM809_MOUSE_PHOTO = 'assets/sm809-mouse.jpg';
 
-// Button function catalog (codes from the vendor web driver). Names: [ru, en].
-const CATALOG = [
-  { id: 'mouse', name: ['Мышь', 'Mouse'], items: [
-    [['Левая кнопка', 'Left click'], 16, 1, 0], [['Правая кнопка', 'Right click'], 16, 2, 0], [['Средняя кнопка', 'Middle click'], 16, 4, 0],
-    [['Вперёд', 'Forward'], 16, 16, 0], [['Назад', 'Back'], 16, 8, 0],
-  ] },
-  { id: 'key', name: ['Клавиатура', 'Keyboard'], items: [] }, // combo editor
-  { id: 'edit', kind: 'key', name: ['Правка', 'Editing'], items: [
-    [['Копировать (Ctrl+C)', 'Copy (Ctrl+C)'], 112, 1, 6], [['Вставить (Ctrl+V)', 'Paste (Ctrl+V)'], 112, 1, 25], [['Вырезать (Ctrl+X)', 'Cut (Ctrl+X)'], 112, 1, 27],
-    [['Выделить всё (Ctrl+A)', 'Select all (Ctrl+A)'], 112, 1, 4], [['Создать (Ctrl+N)', 'New (Ctrl+N)'], 112, 1, 17], [['Сохранить (Ctrl+S)', 'Save (Ctrl+S)'], 112, 1, 22],
-    [['Печать (Ctrl+P)', 'Print (Ctrl+P)'], 112, 1, 19], [['Проводник (Win+E)', 'Explorer (Win+E)'], 112, 8, 8], [['Отменить (Ctrl+Z)', 'Undo (Ctrl+Z)'], 112, 1, 29],
-    [['Рабочий стол (Win+D)', 'Show desktop (Win+D)'], 112, 8, 7],
-  ] },
-  { id: 'media', name: ['Мультимедиа', 'Media'], items: [
-    [['Проигрыватель', 'Media player'], 128, 131, 1], [['Предыдущий трек', 'Previous track'], 128, 182, 0], [['Следующий трек', 'Next track'], 128, 181, 0],
-    [['Стоп', 'Stop'], 128, 183, 0], [['Пуск / пауза', 'Play / pause'], 128, 205, 0], [['Без звука', 'Mute'], 128, 226, 0],
-    [['Громкость +', 'Volume +'], 128, 233, 0], [['Громкость −', 'Volume −'], 128, 234, 0], [['Почта', 'Mail'], 128, 138, 1],
-    [['Калькулятор', 'Calculator'], 128, 146, 1], [['Мой компьютер', 'This PC'], 128, 148, 1],
-  ] },
-  { id: 'dpi', name: ['DPI', 'DPI'], items: [
-    [['DPI +', 'DPI +'], 64, 2, 0], [['DPI −', 'DPI −'], 64, 3, 0], [['DPI по кругу', 'DPI cycle'], 64, 1, 0],
-  ] },
-  { id: 'dpilock', name: ['Фиксация DPI', 'DPI lock'], items: Array.from({ length: 11 }, (_, i) => [[`DPI-фикс ${200 + i * 100}`, `DPI lock ${200 + i * 100}`], 80, i + 1, 0]) },
-  { id: 'fire', name: ['Огонь', 'Rapid fire'], items: [[['Тройной выстрел', 'Triple shot'], 48, 50, 3]] },
-  { id: 'special', name: ['Особые', 'Special'], items: [[['Отключить кнопку', 'Disable button'], 96, 0, 0], [['Вкл/выкл подсветку', 'Lighting on/off'], 96, 4, 0]] },
-  { id: 'macro', name: ['Макрос', 'Macro'], items: [] },
-];
-const nm = pair => L(pair[0], pair[1]);
-
-const BUTTON_POS = [
-  [120, 152], [117, 201], [137, 185], [153, 171], [127, 242], [147, 227], [143, 292], [160, 268],
-  [167, 231], [163, 56], [173, 95], [196, 41], [258, 33], [246, 76], [262, 165], [266, 203],
-];
-const LOCKED_BUTTON = 11; // index of the physical left button (12)
+// Physical button number -> marker position in percent of the original
+// 1600x1600 photograph (x across, y down). Buttons 1-9 are the thumb-panel
+// buttons, 10-11 are the two buttons above that panel, 12 is Left Click,
+// 13 is Right Click, 14 is the scroll wheel/middle button, and 15/16 are
+// DPI+ / DPI-.
+//
+// The positions were transcribed from the official SM809 web driver's
+// numbered mouse diagram (images/V1000_SM809/mouse_nr.png), then registered
+// onto this photograph so the markers sit on the actual button surfaces.
+// This table contains physical positions only: the physical-button number ->
+// protocol-slot mapping comes from the server's capture-derived
+// physicalButtons list and is never inferred from list order.
+const SM809_MOUSE_BUTTONS = {
+  1: { x: 34.59, y: 45.52 },
+  2: { x: 34.25, y: 56.05 },
+  3: { x: 38.40, y: 52.52 },
+  4: { x: 42.36, y: 49.66 },
+  5: { x: 36.55, y: 65.55 },
+  6: { x: 40.46, y: 61.62 },
+  7: { x: 39.77, y: 75.79 },
+  8: { x: 43.48, y: 70.71 },
+  9: { x: 44.99, y: 62.98 },
+  10: { x: 44.49, y: 24.54 },
+  11: { x: 46.60, y: 32.78 },
+  12: { x: 51.43, y: 21.30 },
+  13: { x: 64.80, y: 19.59 },
+  14: { x: 62.53, y: 29.18 },
+  15: { x: 65.76, y: 48.13 },
+  16: { x: 66.66, y: 56.25 },
+};
 
 const LIGHT_MODES = [
   ['Выключено', 'Off'], ['Мерцание звёзд', 'Twinkling stars'], ['Цветной поток', 'Colorful streaming'],
@@ -134,60 +109,3 @@ const PALETTE = [
   ['#ff99cc', 'Светло-розовый', 'Rose'], ['#ffcc99', 'Бежевый', 'Tan'], ['#ffff99', 'Светло-жёлтый', 'Light yellow'], ['#ccffcc', 'Бледно-зелёный', 'Light green'],
   ['#ccffff', 'Светло-бирюзовый', 'Light turquoise'], ['#99ccff', 'Бледно-голубой', 'Pale blue'], ['#cc99ff', 'Сиреневый', 'Lavender'], ['#ffffff', 'Белый', 'White'],
 ];
-
-// ---------------------------------------------------------------------------
-// Text → key presses. The mouse sends physical keys, so what appears on
-// screen depends on the keyboard layout active in Windows at that moment:
-// Latin text is typed correctly with an English layout, Cyrillic text with
-// the standard Russian (ЙЦУКЕН) layout.
-
-const TEXT_US = (() => {
-  const m = {};
-  for (let i = 0; i < 26; i++) { m[String.fromCharCode(97 + i)] = [4 + i, 0]; m[String.fromCharCode(65 + i)] = [4 + i, 1]; }
-  '1234567890'.split('').forEach((c, i) => { m[c] = [30 + i, 0]; });
-  '!@#$%^&*()'.split('').forEach((c, i) => { m[c] = [30 + i, 1]; });
-  Object.assign(m, {
-    ' ': [44, 0], '\n': [40, 0], '\t': [43, 0],
-    '-': [45, 0], '_': [45, 1], '=': [46, 0], '+': [46, 1], '[': [47, 0], '{': [47, 1], ']': [48, 0], '}': [48, 1],
-    '\\': [49, 0], '|': [49, 1], ';': [51, 0], ':': [51, 1], "'": [52, 0], '"': [52, 1], '`': [53, 0], '~': [53, 1],
-    ',': [54, 0], '<': [54, 1], '.': [55, 0], '>': [55, 1], '/': [56, 0], '?': [56, 1],
-  });
-  return m;
-})();
-
-const TEXT_RU = (() => {
-  const m = {};
-  const rows = 'йцукенгшщзхъфывапролджэячсмитьбюё';
-  const keys = [20, 26, 8, 21, 23, 28, 24, 12, 18, 19, 47, 48, 4, 22, 7, 9, 10, 11, 13, 14, 15, 51, 52, 29, 27, 6, 25, 5, 17, 16, 54, 55, 53];
-  rows.split('').forEach((c, i) => { m[c] = [keys[i], 0]; m[c.toUpperCase()] = [keys[i], 1]; });
-  '1234567890'.split('').forEach((c, i) => { m[c] = [30 + i, 0]; });
-  Object.assign(m, {
-    '!': [30, 1], '"': [31, 1], '№': [32, 1], ';': [33, 1], '%': [34, 1], ':': [35, 1], '?': [36, 1], '*': [37, 1], '(': [38, 1], ')': [39, 1],
-    ' ': [44, 0], '\n': [40, 0], '\t': [43, 0], '-': [45, 0], '_': [45, 1], '=': [46, 0], '+': [46, 1],
-    '\\': [49, 0], '/': [49, 1], '.': [56, 0], ',': [56, 1],
-  });
-  return m;
-})();
-
-// textToEvents returns macro events (shift is held across runs of shifted
-// characters to save mouse memory) plus the layout the text needs.
-function textToEvents(text, delay = 10) {
-  text = text.replace(/\r\n?/g, '\n');
-  const hasCyr = /[а-яё]/i.test(text), hasLat = /[a-z]/i.test(text);
-  const layout = hasCyr ? 'ru' : 'en';
-  const map = hasCyr ? TEXT_RU : TEXT_US;
-  const ev = [], bad = new Set();
-  let shift = false;
-  const push = (type, code) => ev.push({ type, code, delay: ev.length ? delay : 0 });
-  for (const ch of text) {
-    const k = map[ch];
-    if (!k) { bad.add(ch === '\n' ? '⏎' : ch); continue; }
-    const [code, sh] = k;
-    if (sh && !shift) { push('keydown', 225); shift = true; }
-    if (!sh && shift) { push('keyup', 225); shift = false; }
-    push('keydown', code);
-    push('keyup', code);
-  }
-  if (shift) push('keyup', 225);
-  return { events: ev, layout, mixed: hasCyr && hasLat, unsupported: [...bad] };
-}

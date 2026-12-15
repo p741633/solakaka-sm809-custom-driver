@@ -218,10 +218,21 @@ func (m *Manager) SelectedFingerprint() string {
 	return ""
 }
 
-// ApplyLayer sends one layer to the selected device. The backend re-verifies
-// the descriptor immediately before the first configuration packet. This
-// method returns an error unless both the cached gate and the live check pass.
+// ApplyTable sends the active button table to the selected device. The
+// backend re-verifies the descriptor immediately before the first
+// configuration packet. This method returns an error unless both the cached
+// gate and the live check pass.
+func (m *Manager) ApplyTable(ctx context.Context, table holtek.Table) (WriteRecordMeta, error) {
+	return m.apply(ctx, holtek.ActiveButtonBlock, table)
+}
+
+// ApplyLayer is retained for older callers and tests. The application UI no
+// longer selects layers; production writes use ApplyTable.
 func (m *Manager) ApplyLayer(ctx context.Context, layer int, table holtek.Table) (WriteRecordMeta, error) {
+	return m.apply(ctx, layer, table)
+}
+
+func (m *Manager) apply(ctx context.Context, layer int, table holtek.Table) (WriteRecordMeta, error) {
 	if err := holtek.ValidateLayer(layer); err != nil {
 		return WriteRecordMeta{}, err
 	}
@@ -252,6 +263,92 @@ func (m *Manager) ApplyLayer(ctx context.Context, layer int, table holtek.Table)
 		return WriteRecordMeta{}, err
 	}
 	if err := m.backend.WriteLayer(ctx, *target, layer, table); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	return WriteRecordMeta{DeviceID: target.Fingerprint(), SysfsName: target.SysfsName}, nil
+}
+
+// featureTarget returns the selected device and its cached compatibility
+// result. It is shared by the feature write methods.
+func (m *Manager) featureTarget() (usb.Device, Compatibility, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, d := range m.devices {
+		if d.SysfsName == m.selected {
+			return d, m.compat[d.Fingerprint()], nil
+		}
+	}
+	return usb.Device{}, Compatibility{}, errors.New("no selected mouse is connected; no packet was sent")
+}
+
+func requireWriteGate(target usb.Device, compat Compatibility) error {
+	if target.Node == "" {
+		return errors.New("no selected mouse is connected; no packet was sent")
+	}
+	if compat.State != "verified" && compat.State != "mock" {
+		return fmt.Errorf("compatibility gate is not open (%s); press Verify communication and resolve the reported issue before writing", compat.State)
+	}
+	return nil
+}
+
+// ApplyPollingRate sends the polling-rate command to the selected device.
+func (m *Manager) ApplyPollingRate(ctx context.Context, hz int) (WriteRecordMeta, error) {
+	if _, err := holtek.PollingRateCode(hz); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	target, compat, err := m.featureTarget()
+	if err != nil {
+		return WriteRecordMeta{}, err
+	}
+	if err := requireWriteGate(target, compat); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	if err := m.backend.ApplyPollingRate(ctx, target, hz); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	return WriteRecordMeta{DeviceID: target.Fingerprint(), SysfsName: target.SysfsName}, nil
+}
+
+// ApplyDPI sends the DPI configuration to the selected device.
+func (m *Manager) ApplyDPI(ctx context.Context, cfg holtek.DPIConfig) (WriteRecordMeta, error) {
+	if err := holtek.ValidateDPIConfig(cfg); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	target, compat, err := m.featureTarget()
+	if err != nil {
+		return WriteRecordMeta{}, err
+	}
+	if err := requireWriteGate(target, compat); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	if err := m.backend.ApplyDPI(ctx, target, cfg); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	return WriteRecordMeta{DeviceID: target.Fingerprint(), SysfsName: target.SysfsName}, nil
+}
+
+// ApplyLighting sends the lighting configuration to the selected device.
+func (m *Manager) ApplyLighting(ctx context.Context, cfg holtek.LightingConfig) (WriteRecordMeta, error) {
+	if err := holtek.ValidateLightingConfig(cfg); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	target, compat, err := m.featureTarget()
+	if err != nil {
+		return WriteRecordMeta{}, err
+	}
+	if err := requireWriteGate(target, compat); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return WriteRecordMeta{}, err
+	}
+	if err := m.backend.ApplyLighting(ctx, target, cfg); err != nil {
 		return WriteRecordMeta{}, err
 	}
 	return WriteRecordMeta{DeviceID: target.Fingerprint(), SysfsName: target.SysfsName}, nil

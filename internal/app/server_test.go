@@ -140,7 +140,7 @@ func TestApplyRequiresExplicitAcknowledgement(t *testing.T) {
 	mock := &device.MockBackend{}
 	env := newAppTestEnv(t, mock, mock)
 	profile := env.st.Snapshot().Profiles[0]
-	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "layer": 1, "acknowledge": false})
+	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "acknowledge": false})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -157,7 +157,7 @@ func TestMockApplyIsClearlySimulatedAndRecorded(t *testing.T) {
 	mock := &device.MockBackend{}
 	env := newAppTestEnv(t, mock, mock)
 	profile := env.st.Snapshot().Profiles[0]
-	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "layer": 1, "acknowledge": true})
+	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "acknowledge": true})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -183,35 +183,30 @@ func TestMockApplyIsClearlySimulatedAndRecorded(t *testing.T) {
 		t.Fatalf("journal record = %+v", record)
 	}
 	state := decode[StateView](t, env.get("state"))
-	if len(state.Layers) != 2 || !state.Layers[0].HasRecord || !state.Layers[0].Matches {
-		t.Fatalf("state layers after mock write = %+v", state.Layers)
+	if !state.ButtonTable.HasRecord || !state.ButtonTable.Matches {
+		t.Fatalf("button table state after mock write = %+v", state.ButtonTable)
 	}
-	if len(state.Layers[0].ChangedSlots) != 0 {
-		t.Fatalf("unchanged layer reports changed slots: %v", state.Layers[0].ChangedSlots)
+	if len(state.ButtonTable.ChangedSlots) != 0 {
+		t.Fatalf("unchanged table reports changed slots: %v", state.ButtonTable.ChangedSlots)
 	}
 }
 
-func TestApplyRequiresActiveProfileAndValidLayer(t *testing.T) {
+func TestApplyRequiresActiveProfile(t *testing.T) {
 	mock := &device.MockBackend{}
 	env := newAppTestEnv(t, mock, mock)
 	created, err := env.st.Create("Second")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := env.post("profile/apply", map[string]any{"id": created.ID, "layer": 1, "acknowledge": true})
+	rec := env.post("profile/apply", map[string]any{"id": created.ID, "acknowledge": true})
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("inactive profile apply status = %d: %s", rec.Code, rec.Body.String())
 	}
 	if got := decode[errorResponse](t, rec); got.Code != "not-active-profile" {
 		t.Fatalf("error code = %q", got.Code)
 	}
-	active := env.st.Snapshot().Settings.ActiveProfile
-	rec = env.post("profile/apply", map[string]any{"id": active, "layer": 9, "acknowledge": true})
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("invalid layer status = %d", rec.Code)
-	}
 	if len(mock.Writes) != 0 {
-		t.Fatal("invalid apply reached the backend")
+		t.Fatal("inactive profile reached the backend")
 	}
 }
 
@@ -234,6 +229,19 @@ func (f *failingBackend) WriteLayer(ctx context.Context, d usb.Device, layer int
 	return f.err
 }
 
+func (f *failingBackend) ApplyPollingRate(ctx context.Context, d usb.Device, hz int) error {
+	f.writeCalls++
+	return f.err
+}
+func (f *failingBackend) ApplyDPI(ctx context.Context, d usb.Device, cfg holtek.DPIConfig) error {
+	f.writeCalls++
+	return f.err
+}
+func (f *failingBackend) ApplyLighting(ctx context.Context, d usb.Device, cfg holtek.LightingConfig) error {
+	f.writeCalls++
+	return f.err
+}
+
 func (f *failingBackend) ReadFeature(ctx context.Context, d usb.Device) (device.FeatureProbe, error) {
 	return device.FeatureProbe{}, errors.New("not used in this test")
 }
@@ -246,7 +254,7 @@ func TestWriteFailureDuringTransferIsReportedAsUnknownState(t *testing.T) {
 	backend := &failingBackend{err: &holtek.StepError{Step: "button-table commit", Err: errors.New("usb timeout")}}
 	env := newAppTestEnv(t, backend, nil)
 	profile := env.st.Snapshot().Profiles[0]
-	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "layer": 1, "acknowledge": true})
+	rec := env.post("profile/apply", map[string]any{"id": profile.ID, "acknowledge": true})
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -301,17 +309,17 @@ func TestProfileLifecycleThroughAPI(t *testing.T) {
 	if got := env.st.Snapshot().Settings.ActiveProfile; got != created.ID {
 		t.Fatalf("active profile = %q", got)
 	}
-	created.Layers[0][0] = holtek.Forward
+	created.Buttons[4] = holtek.Forward
 	rec = env.post("profile/save", map[string]any{"profile": created})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("save status = %d: %s", rec.Code, rec.Body.String())
 	}
 	saved, _ := env.st.Profile(created.ID)
-	if saved.Layers[0][0] != holtek.Forward {
+	if saved.Buttons[4] != holtek.Forward {
 		t.Fatal("profile edit was not saved through the API")
 	}
 	// An unsafe edit is rejected before it can be stored or written.
-	saved.Layers[0] = holtek.Table{}
+	saved.Buttons = holtek.Table{}
 	rec = env.post("profile/save", map[string]any{"profile": saved})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("unsafe save status = %d", rec.Code)
@@ -342,5 +350,199 @@ func TestExportAndImportThroughAPI(t *testing.T) {
 	}](t, rec).Profile
 	if imported.ID == profile.ID || !strings.HasPrefix(imported.Name, profile.Name) {
 		t.Fatalf("imported profile = %+v", imported)
+	}
+}
+
+func TestAllViewExposesCapturedFeatureDefaults(t *testing.T) {
+	mock := &device.MockBackend{}
+	env := newAppTestEnv(t, mock, mock)
+	all := decode[AllView](t, env.get("all"))
+	if all.PerformanceDefaults.PollingRate != 1000 || all.PerformanceDefaults.DPI.ActiveStage != 2 || all.PerformanceDefaults.DPI.StageCount != 8 {
+		t.Fatalf("performance defaults = %+v", all.PerformanceDefaults)
+	}
+	if all.PerformanceDefaults.DPI.Stages != holtek.DefaultDPIStageValues {
+		t.Fatalf("DPI stage defaults = %v", all.PerformanceDefaults.DPI.Stages)
+	}
+	if all.LightingDefaults.Mode != 4 || all.LightingDefaults.Brightness != 255 || all.LightingDefaults.Frequency != 3 {
+		t.Fatalf("lighting defaults = %+v", all.LightingDefaults)
+	}
+	if len(all.PollingRates) != 4 || len(all.LightingModes) != 12 {
+		t.Fatalf("polling rates = %v, lighting modes = %d", all.PollingRates, len(all.LightingModes))
+	}
+	if all.PollingRates[0] != 125 || all.PollingRates[3] != 1000 {
+		t.Fatalf("polling rates = %v", all.PollingRates)
+	}
+	if all.LightingModes[8].Name != "Slide" || !all.LightingModes[8].UsesBrightness || !all.LightingModes[8].UsesColorMode {
+		t.Fatalf("lighting mode 8 = %+v", all.LightingModes[8])
+	}
+	if !all.LightingModes[9].UsesFrequency || all.LightingModes[9].UsesLength || !all.LightingModes[9].UsesColorMode {
+		t.Fatalf("YO-YO mode capability = %+v", all.LightingModes[9])
+	}
+	if !all.LightingModes[10].UsesFrequency || all.LightingModes[10].UsesLength || all.LightingModes[10].UsesColorMode {
+		t.Fatalf("Marbles mode capability = %+v", all.LightingModes[10])
+	}
+}
+
+func TestMockFeatureApplyEndpointsRequireAcknowledgement(t *testing.T) {
+	for _, endpoint := range []string{"profile/apply-polling", "profile/apply-dpi", "profile/apply-lighting"} {
+		mock := &device.MockBackend{}
+		env := newAppTestEnv(t, mock, mock)
+		profile := env.st.Snapshot().Profiles[0]
+		rec := env.post(endpoint, map[string]any{"id": profile.ID, "acknowledge": false})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s status = %d: %s", endpoint, rec.Code, rec.Body.String())
+		}
+		if len(mock.PollingWrites)+len(mock.DPIWrites)+len(mock.LightingWrites) != 0 {
+			t.Fatalf("%s sent an unconfirmed feature write", endpoint)
+		}
+	}
+}
+
+func TestMockFeatureApplyEndpointsSendOnlyTheirCommand(t *testing.T) {
+	mock := &device.MockBackend{}
+	env := newAppTestEnv(t, mock, mock)
+	profile := env.st.Snapshot().Profiles[0]
+
+	rec := env.post("profile/apply-polling", map[string]any{"id": profile.ID, "acknowledge": true})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("polling status = %d: %s", rec.Code, rec.Body.String())
+	}
+	res := decode[FeatureApplyResult](t, rec)
+	if res.Feature != "polling-rate" || res.Outcome != "mock-transfer-simulated" || res.State != OpMock || !res.Mock {
+		t.Fatalf("polling result = %+v", res)
+	}
+	if len(mock.PollingWrites) != 1 || mock.PollingWrites[0] != 1000 || len(mock.DPIWrites) != 0 || len(mock.LightingWrites) != 0 {
+		t.Fatalf("polling wrote wrong features: polling=%v dpi=%v lighting=%v", mock.PollingWrites, mock.DPIWrites, mock.LightingWrites)
+	}
+
+	rec = env.post("profile/apply-dpi", map[string]any{"id": profile.ID, "acknowledge": true})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("DPI status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(mock.DPIWrites) != 1 || mock.DPIWrites[0].ActiveStage != 2 || mock.DPIWrites[0].StageCount != 8 || len(mock.PollingWrites) != 1 || len(mock.LightingWrites) != 0 {
+		t.Fatalf("DPI wrote wrong features: %+v", mock.DPIWrites)
+	}
+	if mock.DPIWrites[0].Stages != holtek.DefaultDPIStageValues {
+		t.Fatalf("DPI stages written = %v", mock.DPIWrites[0].Stages)
+	}
+
+	rec = env.post("profile/apply-lighting", map[string]any{"id": profile.ID, "acknowledge": true})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("lighting status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(mock.LightingWrites) != 1 || mock.LightingWrites[0].Mode != 4 || mock.LightingWrites[0].Frequency != 3 || mock.LightingWrites[0].Brightness != 255 {
+		t.Fatalf("lighting wrote wrong value: %+v", mock.LightingWrites)
+	}
+	if len(mock.PollingWrites) != 1 || len(mock.DPIWrites) != 1 {
+		t.Fatalf("lighting touched other feature writes: polling=%v dpi=%v", mock.PollingWrites, mock.DPIWrites)
+	}
+}
+
+func TestFeatureApplyRequiresActiveProfile(t *testing.T) {
+	mock := &device.MockBackend{}
+	env := newAppTestEnv(t, mock, mock)
+	created, err := env.st.Create("Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := env.post("profile/apply-dpi", map[string]any{"id": created.ID, "acknowledge": true})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("inactive profile status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(mock.DPIWrites) != 0 {
+		t.Fatal("inactive profile reached the backend")
+	}
+}
+
+func TestFeatureFailureDuringTransferIsReportedAsUnknownState(t *testing.T) {
+	backend := &failingBackend{err: &holtek.StepError{Step: "lighting command (0x0d)", Err: errors.New("usb timeout")}}
+	env := newAppTestEnv(t, backend, nil)
+	profile := env.st.Snapshot().Profiles[0]
+	rec := env.post("profile/apply-lighting", map[string]any{"id": profile.ID, "acknowledge": true})
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	got := decode[errorResponse](t, rec)
+	if got.Code != "write-failed-device-state-unknown" {
+		t.Fatalf("error code = %q, detail %q", got.Code, got.Error)
+	}
+	if !strings.Contains(got.Error, "lighting command (0x0d)") || !strings.Contains(got.Error, "lighting configuration") {
+		t.Fatalf("error detail = %q", got.Error)
+	}
+}
+
+func TestMacroFeatureIsNotExposed(t *testing.T) {
+	mock := &device.MockBackend{}
+	env := newAppTestEnv(t, mock, mock)
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "macro/status"},
+		{http.MethodPost, "macro/play"},
+		{http.MethodPost, "macro/stop"},
+		{http.MethodPost, "macro/record/start"},
+		{http.MethodPost, "macro/record/stop"},
+	} {
+		rec := env.request(tc.method, tc.path, map[string]any{}, env.srv.token)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s %s status = %d: %s", tc.method, tc.path, rec.Code, rec.Body.String())
+		}
+	}
+	all := env.get("all")
+	if all.Code != http.StatusOK {
+		t.Fatalf("all status = %d: %s", all.Code, all.Body.String())
+	}
+	if strings.Contains(strings.ToLower(all.Body.String()), "macro") {
+		t.Fatalf("all view still exposes macro data: %s", all.Body.String())
+	}
+	diag := env.get("diagnostics")
+	if diag.Code != http.StatusOK {
+		t.Fatalf("diagnostics status = %d: %s", diag.Code, diag.Body.String())
+	}
+	if strings.Contains(strings.ToLower(diag.Body.String()), "macro") {
+		t.Fatalf("diagnostics still exposes macro data: %s", diag.Body.String())
+	}
+}
+
+func TestAllViewExposesFactoryButtonDefaultsAndLocks(t *testing.T) {
+	mock := &device.MockBackend{}
+	env := newAppTestEnv(t, mock, mock)
+	all := decode[AllView](t, env.get("all"))
+	if want := holtek.DefaultButtonTable(); !all.DefaultButtons.Equal(want) {
+		t.Fatal("all view does not expose the captured SM809 button defaults")
+	}
+	if len(all.Profiles) != 1 || !all.Profiles[0].Buttons.Equal(holtek.DefaultButtonTable()) {
+		t.Fatal("initial profile does not use the captured SM809 button defaults")
+	}
+	locked := map[int]string{}
+	for _, pb := range all.PhysicalButtons {
+		if pb.Locked {
+			locked[pb.Number] = pb.LockedTo
+		}
+	}
+	if len(locked) != 2 || locked[12] != "Left Click" || locked[13] != "Right Click" {
+		t.Fatalf("locked physical buttons = %+v", locked)
+	}
+}
+
+func TestProfileSaveRejectsProtectedButtonChanges(t *testing.T) {
+	mock := &device.MockBackend{}
+	env := newAppTestEnv(t, mock, mock)
+	p := env.st.Snapshot().Profiles[0]
+	slot, err := holtek.SlotForPhysicalButton(holtek.ProtectedRightButton)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Buttons[slot-1] = holtek.Back
+	rec := env.post("profile/save", map[string]any{"profile": p})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("protected edit status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if got := decode[errorResponse](t, rec); got.Code != "unsafe-table" {
+		t.Fatalf("error code = %q", got.Code)
+	}
+	if !env.st.Snapshot().Profiles[0].Buttons.Equal(holtek.DefaultButtonTable()) {
+		t.Fatal("rejected API edit changed the stored table")
 	}
 }

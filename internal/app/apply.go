@@ -15,7 +15,6 @@ import (
 func (s *Server) apply(r *http.Request) (any, error) {
 	var req struct {
 		ID          string `json:"id"`
-		Layer       int    `json:"layer"`
 		Acknowledge bool   `json:"acknowledge"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
@@ -24,10 +23,6 @@ func (s *Server) apply(r *http.Request) (any, error) {
 	if !req.Acknowledge {
 		return nil, newStatusError(http.StatusBadRequest, "not-acknowledged", errors.New("the write was not confirmed; no packet was sent"))
 	}
-	if err := holtek.ValidateLayer(req.Layer); err != nil {
-		return nil, err
-	}
-
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
 
@@ -39,7 +34,7 @@ func (s *Server) apply(r *http.Request) (any, error) {
 	if !ok {
 		return nil, store.ErrNotFound
 	}
-	table := profile.Layers[req.Layer-1]
+	table := profile.Buttons
 	if err := holtek.ValidateForWrite(table); err != nil {
 		return nil, err
 	}
@@ -59,7 +54,7 @@ func (s *Server) apply(r *http.Request) (any, error) {
 		return nil, newStatusError(http.StatusInternalServerError, "backup-failed", fmt.Errorf("could not back up the app-side write record before write: %w", err))
 	}
 
-	meta, err := s.manager.ApplyLayer(r.Context(), req.Layer, table)
+	meta, err := s.manager.ApplyTable(r.Context(), table)
 	if err != nil {
 		s.notifyWriteFailure(err, dev.Mock)
 		return nil, classifyWriteError(err)
@@ -77,7 +72,6 @@ func (s *Server) apply(r *http.Request) (any, error) {
 		DeviceID:    meta.DeviceID,
 		ProfileID:   profile.ID,
 		ProfileName: profile.Name,
-		Layer:       req.Layer,
 		Table:       table,
 		Digest:      table.Digest(),
 		Outcome:     outcome,
@@ -90,7 +84,7 @@ func (s *Server) apply(r *http.Request) (any, error) {
 	}
 	if !mock {
 		go func() {
-			if err := platform.Notify("SM809: USB write transfer completed", message, false); err != nil {
+			if err := platform.Notify("SM809 settings sent", "The button mapping was sent to the mouse.", false); err != nil {
 				s.log.Warn("desktop notification failed", "error", err)
 			}
 		}()
@@ -99,7 +93,6 @@ func (s *Server) apply(r *http.Request) (any, error) {
 		Outcome:     outcome,
 		State:       state,
 		Message:     message,
-		Layer:       req.Layer,
 		ProfileID:   profile.ID,
 		ProfileName: profile.Name,
 		DeviceID:    meta.DeviceID,
@@ -148,12 +141,12 @@ func (s *Server) notifyWriteFailure(err error, mock bool) {
 		return
 	}
 	var step *holtek.StepError
-	body := "No configuration packet was reported as transferred. Check the diagnostics."
+	body := "The settings were not sent. Check the mouse connection and try again."
 	if errors.As(err, &step) {
-		body = "The failure happened during " + step.Step + ". The mouse state is unknown. Reconnect the mouse and write a known-good table if needed."
+		body = "The transfer was interrupted. Reconnect the mouse and apply the settings again."
 	}
 	go func() {
-		if nerr := platform.Notify("SM809: USB write failed", body, true); nerr != nil {
+		if nerr := platform.Notify("SM809 settings not sent", body, true); nerr != nil {
 			s.log.Warn("desktop notification failed", "error", nerr)
 		}
 	}()

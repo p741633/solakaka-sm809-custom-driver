@@ -17,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	"solakaka-sm809/internal/holtek"
-	"solakaka-sm809/internal/macro"
 )
 
 const (
@@ -26,6 +25,11 @@ const (
 	ProfileExportSchema = 1
 	MaxBackups          = 30
 	MaxNameRunes        = 80
+
+	// ProfileConfigVersion marks profiles that carry the single button table
+	// plus the DPI, polling-rate and lighting configuration. Profiles written
+	// before it was added have version 0 or 1; they are migrated on load.
+	ProfileConfigVersion = 2
 )
 
 var (
@@ -34,17 +38,21 @@ var (
 	ErrLast      = errors.New("the last profile cannot be deleted")
 )
 
-// Profile is one local configuration. It carries both hardware button
-// tables. It is not an onboard profile and cannot select a device profile.
+// Profile is one local configuration. Buttons is the active block-1 button
+// table; the application no longer exposes selectable button layers. It is
+// not an onboard profile and cannot select a device profile.
 type Profile struct {
-	ID     string          `json:"id"`
-	Name   string          `json:"name"`
-	Layers [2]holtek.Table `json:"layers"`
-	// Macros are host-side software macros. They are never written to the
-	// mouse and are not onboard macro storage.
-	Macros    []macro.Macro `json:"macros,omitempty"`
-	CreatedAt time.Time     `json:"createdAt"`
-	UpdatedAt time.Time     `json:"updatedAt"`
+	ID            string       `json:"id"`
+	Name          string       `json:"name"`
+	Buttons       holtek.Table `json:"buttons"`
+	ConfigVersion int          `json:"configVersion,omitempty"`
+	// Performance holds the polling rate and DPI table. Lighting holds the
+	// 0x0c/0x0d lighting state. Both are local profile values, not a
+	// read-back from the mouse.
+	Performance holtek.PerformanceConfig `json:"performance"`
+	Lighting    holtek.LightingConfig    `json:"lighting"`
+	CreatedAt   time.Time                `json:"createdAt"`
+	UpdatedAt   time.Time                `json:"updatedAt"`
 }
 
 // Settings holds selections. The theme is deliberately client-side (KDE/WebKit
@@ -105,6 +113,14 @@ func Open(path, backupDir string) (*Store, error) {
 		if err := json.Unmarshal(raw, &s.data); err != nil {
 			return nil, fmt.Errorf("store: %s is not valid JSON: %w", path, err)
 		}
+		// Earlier builds allowed the essential left/right clicks to be
+		// reassigned. Repair that local legacy data on load; imports and
+		// saves of current profiles still reject such a table instead.
+		for i := range s.data.Profiles {
+			if s.data.Profiles[i].ConfigVersion < ProfileConfigVersion {
+				s.data.Profiles[i].Buttons = repairLegacyProtectedButtons(s.data.Profiles[i].Buttons)
+			}
+		}
 		if err := validateData(&s.data); err != nil {
 			return nil, fmt.Errorf("store: %s: %w", path, err)
 		}
@@ -133,19 +149,80 @@ func (s *Store) initialize() error {
 }
 
 func referenceProfile(id, name string, now time.Time) (Profile, error) {
-	var p Profile
-	p.ID = id
-	p.Name = name
-	p.CreatedAt = now
-	p.UpdatedAt = now
-	for i := 0; i < holtek.NumLayers; i++ {
-		layer, err := holtek.ReferenceDefaultLayer(i + 1)
-		if err != nil {
-			return p, fmt.Errorf("store: reference defaults: %w", err)
-		}
-		p.Layers[i] = layer
+	return Profile{
+		ID:            id,
+		Name:          name,
+		Buttons:       holtek.DefaultButtonTable(),
+		ConfigVersion: ProfileConfigVersion,
+		Performance:   holtek.DefaultPerformanceConfig(),
+		Lighting:      holtek.DefaultLightingConfig(),
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}, nil
+}
+
+// UnmarshalJSON accepts profiles written by earlier builds. Those files
+// carried a "layers" array of two button tables; the first table was the
+// active block the official driver edits. The second table was never edited
+// by the vendor and is dropped. New profiles use the single "buttons" field.
+func (p *Profile) UnmarshalJSON(data []byte) error {
+	type profileAlias Profile
+	aux := struct {
+		*profileAlias
+		LegacyLayers json.RawMessage `json:"layers"`
+	}{profileAlias: (*profileAlias)(p)}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
 	}
-	return p, nil
+	if len(aux.LegacyLayers) == 0 || string(aux.LegacyLayers) == "null" {
+		return nil
+	}
+	// Validate the legacy table shape explicitly: decoding into [16]Entry
+	// would silently zero-pad malformed arrays.
+	var layers [][]holtek.Entry
+	if err := json.Unmarshal(aux.LegacyLayers, &layers); err != nil {
+		return fmt.Errorf("store: legacy layers are malformed: %w", err)
+	}
+	if len(layers) == 0 {
+		return errors.New("store: legacy layers contain no button table")
+	}
+	for i, layer := range layers {
+		if len(layer) != holtek.NumEntries {
+			return fmt.Errorf("store: legacy layer %d has %d entries, want %d", i+1, len(layer), holtek.NumEntries)
+		}
+	}
+	if p.Buttons == (holtek.Table{}) {
+		for i, entry := range layers[0] {
+			p.Buttons[i] = entry
+		}
+	}
+	return nil
+}
+
+// migrateLegacyButtons converts a button table from an older profile. The
+// former app default was the Argus reference layout, not the SM809 factory
+// layout; an untouched old default is upgraded to the captured SM809 table.
+// User-modified tables are preserved. Protected-button violations are handled
+// separately: local legacy data is repaired on open, while imports and saves
+// of the current format are rejected by ValidateForWrite.
+func migrateLegacyButtons(t holtek.Table) holtek.Table {
+	if t.Equal(holtek.LegacyArgusDefaultTable()) {
+		return holtek.DefaultButtonTable()
+	}
+	return t
+}
+
+// repairLegacyProtectedButtons restores the essential clicks in older local
+// profiles, which could have stored a reassignment before the lock existed.
+func repairLegacyProtectedButtons(t holtek.Table) holtek.Table {
+	left, _ := holtek.LockedButtonAction(holtek.ProtectedLeftButton)
+	right, _ := holtek.LockedButtonAction(holtek.ProtectedRightButton)
+	leftSlot, _ := holtek.SlotForPhysicalButton(holtek.ProtectedLeftButton)
+	rightSlot, _ := holtek.SlotForPhysicalButton(holtek.ProtectedRightButton)
+	out := t
+	out[leftSlot-1] = left
+	out[rightSlot-1] = right
+	return out
 }
 
 func validateData(d *Data) error {
@@ -194,25 +271,32 @@ func validateProfile(p *Profile) error {
 	if err := validateName(p.Name); err != nil {
 		return err
 	}
-	for i, layer := range p.Layers {
-		if err := holtek.ValidateForWrite(layer); err != nil {
-			return fmt.Errorf("layer %d: %w", i+1, err)
-		}
+	switch p.ConfigVersion {
+	case 0:
+		// Older profiles predate the performance/lighting fields and the
+		// single active button table. Fill in the captured defaults and
+		// migrate the first legacy layer table.
+		p.ConfigVersion = ProfileConfigVersion
+		p.Performance = holtek.DefaultPerformanceConfig()
+		p.Lighting = holtek.DefaultLightingConfig()
+		p.Buttons = migrateLegacyButtons(p.Buttons)
+	case 1:
+		// Version 1 had two layers and the former Argus reference defaults.
+		// Keep the active (first) table and migrate it.
+		p.ConfigVersion = ProfileConfigVersion
+		p.Buttons = migrateLegacyButtons(p.Buttons)
+	case ProfileConfigVersion:
+	default:
+		return fmt.Errorf("unsupported profile config version %d (this build supports %d)", p.ConfigVersion, ProfileConfigVersion)
 	}
-	ids := map[string]bool{}
-	names := map[string]bool{}
-	for i, m := range p.Macros {
-		if err := macro.Validate(m); err != nil {
-			return fmt.Errorf("macro %d: %w", i+1, err)
-		}
-		if ids[m.ID] {
-			return fmt.Errorf("macro id %q is duplicated", m.ID)
-		}
-		if names[strings.ToLower(strings.TrimSpace(m.Name))] {
-			return fmt.Errorf("macro name %q is duplicated", m.Name)
-		}
-		ids[m.ID] = true
-		names[strings.ToLower(strings.TrimSpace(m.Name))] = true
+	if err := holtek.ValidatePerformanceConfig(p.Performance); err != nil {
+		return fmt.Errorf("performance: %w", err)
+	}
+	if err := holtek.ValidateLightingConfig(p.Lighting); err != nil {
+		return fmt.Errorf("lighting: %w", err)
+	}
+	if err := holtek.ValidateForWrite(p.Buttons); err != nil {
+		return err
 	}
 	return nil
 }
@@ -249,7 +333,6 @@ func cloneData(d Data) Data {
 
 func cloneProfile(p Profile) Profile {
 	out := p
-	out.Macros = macro.CloneAll(p.Macros)
 	return out
 }
 
@@ -277,7 +360,7 @@ func (s *Store) ActiveProfile() (Profile, bool) {
 	return Profile{}, false
 }
 
-// Create adds a profile with reference-default layers.
+// Create adds a profile with the captured SM809 factory button table.
 func (s *Store) Create(name string) (Profile, error) {
 	name = strings.TrimSpace(name)
 	if err := validateName(name); err != nil {
@@ -318,7 +401,6 @@ func (s *Store) SaveProfile(p Profile) (Profile, error) {
 		}
 		p.CreatedAt = existing.CreatedAt
 		p.UpdatedAt = time.Now().UTC()
-		p.Macros = macro.CloneAll(p.Macros)
 		*existing = p
 		return cloneProfile(p), s.writeLocked()
 	}
@@ -367,7 +449,7 @@ func (s *Store) Duplicate(id, name string) (Profile, error) {
 		return Profile{}, ErrNameTaken
 	}
 	now := time.Now().UTC()
-	p := Profile{ID: newID(), Name: name, Layers: src.Layers, Macros: macro.CloneAll(src.Macros), CreatedAt: now, UpdatedAt: now}
+	p := Profile{ID: newID(), Name: name, Buttons: src.Buttons, ConfigVersion: src.ConfigVersion, Performance: src.Performance, Lighting: src.Lighting, CreatedAt: now, UpdatedAt: now}
 	s.data.Profiles = append(s.data.Profiles, p)
 	return cloneProfile(p), s.writeLocked()
 }
@@ -399,9 +481,10 @@ func (s *Store) Delete(id string) error {
 	return s.writeLocked()
 }
 
-// Reset restores a profile's two layers to the captured reference defaults
-// after making a backup. It is a local-profile operation, not a hardware
-// factory reset, and it is not applied until the user chooses to write.
+// Reset restores a profile's button table to the captured SM809 factory
+// defaults and its feature settings to their captured defaults after making a
+// backup. It is a local-profile operation, not a hardware factory reset, and
+// it is not applied until the user chooses to write.
 func (s *Store) Reset(id string) (Profile, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -413,13 +496,10 @@ func (s *Store) Reset(id string) (Profile, error) {
 		if _, err := s.backupLocked("pre-reset"); err != nil {
 			return Profile{}, err
 		}
-		for layer := 1; layer <= holtek.NumLayers; layer++ {
-			table, err := holtek.ReferenceDefaultLayer(layer)
-			if err != nil {
-				return Profile{}, err
-			}
-			p.Layers[layer-1] = table
-		}
+		p.Buttons = holtek.DefaultButtonTable()
+		p.ConfigVersion = ProfileConfigVersion
+		p.Performance = holtek.DefaultPerformanceConfig()
+		p.Lighting = holtek.DefaultLightingConfig()
 		p.UpdatedAt = time.Now().UTC()
 		return cloneProfile(*p), s.writeLocked()
 	}
@@ -495,12 +575,14 @@ func (s *Store) Import(raw []byte) (Profile, error) {
 	}
 	now := time.Now().UTC()
 	p := Profile{
-		ID:        newID(),
-		Name:      name,
-		Layers:    in.Profile.Layers,
-		Macros:    macro.CloneAll(in.Profile.Macros),
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:            newID(),
+		Name:          name,
+		Buttons:       in.Profile.Buttons,
+		ConfigVersion: in.Profile.ConfigVersion,
+		Performance:   in.Profile.Performance,
+		Lighting:      in.Profile.Lighting,
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	s.data.Profiles = append(s.data.Profiles, p)
 	return cloneProfile(p), s.writeLocked()
