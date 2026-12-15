@@ -1,11 +1,11 @@
 #!/bin/sh
-# Install the uaccess rule for the 04d9:a09f configuration interface.
+# Install the USB and HIDRAW rules for the 04d9:a09f mouse.
 # Run with sudo. The GUI itself must run as the normal desktop user.
 set -eu
 
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
     echo "Usage: sudo $0"
-    echo "Installs /etc/udev/rules.d/70-solakaka-sm809.rules and reloads udev."
+    echo "Installs /etc/udev/rules.d/70-solakaka-sm809.rules with USB and HIDRAW permissions for 04d9:a09f, then reloads udev."
     exit 0
 fi
 
@@ -22,20 +22,38 @@ if [ ! -f "$src" ]; then
     exit 1
 fi
 
-install -Dm644 "$src" "$dst"
+if ! install -Dm644 "$src" "$dst"; then
+    echo "Error: could not install $dst. Re-run with sudo." >&2
+    exit 1
+fi
+echo "Installed $dst (mode 0644)."
 
 if command -v udevadm >/dev/null 2>&1; then
-    udevadm control --reload-rules
-    if ! udevadm trigger --subsystem-match=usb --attr-match=idVendor=04d9 --attr-match=idProduct=a09f; then
-        echo "Could not trigger the specific USB IDs. Run: sudo udevadm trigger --subsystem-match=usb" >&2
+    if ! udevadm control --reload-rules; then
+        echo "Error: installed $dst, but udev rules could not be reloaded." >&2
+        echo "Run: sudo udevadm control --reload-rules" >&2
+        exit 1
     fi
+    echo "Reloaded udev rules."
+
+    if ! udevadm trigger --subsystem-match=usb --attr-match=idVendor=04d9 --attr-match=idProduct=a09f; then
+        echo "Warning: could not trigger the specific USB IDs." >&2
+        echo "Run: sudo udevadm trigger --subsystem-match=usb --attr-match=idVendor=04d9 --attr-match=idProduct=a09f" >&2
+    fi
+    if ! udevadm trigger --subsystem-match=hidraw; then
+        echo "Warning: could not trigger HIDRAW devices." >&2
+        echo "Run: sudo udevadm trigger --subsystem-match=hidraw" >&2
+    fi
+else
+    echo "Warning: udevadm not found; rules were installed but not reloaded." >&2
+    echo "Reconnect the mouse, reboot, or reload udev manually." >&2
 fi
 
 cat <<'MSG'
-Installed /etc/udev/rules.d/70-solakaka-sm809.rules.
+Installed USB and HIDRAW permissions for 04d9:a09f.
 
-If the mouse is currently connected, unplug and reconnect it (or run the
-udev trigger command shown above) so the rule is applied to its device node.
+If the mouse is currently connected and access is still denied, unplug and
+reconnect it so the rules are applied to its device nodes.
 Do not run SM809 Control with sudo; the uaccess tag grants the active local
-desktop session access to the configuration interface.
+desktop session access, and the USB/HIDRAW modes grant read/write access.
 MSG

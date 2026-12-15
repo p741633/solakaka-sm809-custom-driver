@@ -1,6 +1,6 @@
 #!/bin/sh
-# Remove the manually installed uaccess rule. Package installations keep
-# their rule under /usr/lib/udev/rules.d and must be removed with pacman.
+# Remove the manually installed USB and HIDRAW rules. Package installations
+# keep their rules under /usr/lib/udev/rules.d and must be removed with pacman.
 set -eu
 
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
@@ -24,7 +24,8 @@ fi
 if command -v udevadm >/dev/null 2>&1; then
     udevadm control --reload-rules
     udevadm trigger --subsystem-match=usb --attr-match=idVendor=04d9 --attr-match=idProduct=a09f || true
+    udevadm trigger --subsystem-match=hidraw || true
 fi
 
-echo "The /etc rule was removed. A package-managed rule under /usr/lib/udev/rules.d, if present, is not removed."
+echo "The /etc rules were removed. Package-managed rules under /usr/lib/udev/rules.d, if present, are not removed."
 echo "Reconnect the mouse after removal if its permissions need to be reset."
