@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=SM809 Control (Wired)
+Name=SM809
 GenericName=Mouse Configuration
-Comment=Configure the Holtek button tables of a SOLAKAKA SM809 Wired mouse
+Comment=Configure your SOLAKAKA SM809 mouse
 Exec=solakaka-sm809
 Icon=solakaka-sm809
 Terminal=false

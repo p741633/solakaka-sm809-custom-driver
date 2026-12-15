@@ -1,0 +1,183 @@
+# Physical verification workflow — DPI, polling rate and lighting
+
+**Status: not executed in this environment.** No physical SM809 Wired was
+available for this session. Everything in this document is a controlled
+procedure to run on the real mouse. The protocol and mock tests pass, but they
+do not prove that the firmware accepts the feature-only write transaction.
+
+Read [`usb-protocol.md`](usb-protocol.md) first. In particular:
+
+- every write is **transfer completed — unverified**; there is no read-back;
+- the vendor always writes every configuration block, while this application
+  sends only the selected feature's blocks plus the `0x08` commit;
+- changing a DPI stage across 12,000 DPI is blocked because the vendor's
+  high-range flag command is not in the captures;
+- the lighting cycle palette (`0x10` index 0) is not rewritten by the lighting
+  write, so loop-colour modes use the palette already stored on the mouse.
+
+## Preconditions
+
+1. Install udev access and reconnect the mouse:
+
+   ```bash
+   sudo ./packaging/install-udev.sh
+   sudo udevadm control --reload-rules
+   # unplug and reconnect
+   ```
+
+2. Run as the normal desktop user. Confirm in **Device** that the write gate
+   is `ready`, the descriptor is verified, and the handshake probe reports
+   `FB1570`.
+3. Save a copy of the current profile and export diagnostics:
+
+   ```bash
+   solakaka-sm809 --diagnostics > /tmp/sm809-before.json
+   ```
+
+   The application's profile store is backed up before every feature write.
+   The mouse's previous configuration cannot be backed up because it cannot
+   be read.
+4. Keep the official Windows driver/software available on a separate machine
+   as a recovery path. Do not use Wine or the Windows software in this Linux
+   process. If a feature write fails mid-sequence, reconnect the mouse and
+   review the setting before retrying. The application never retries
+   automatically.
+
+## DPI
+
+1. Open **DPI**. The captured defaults are: 8 stages, active stage 2,
+   `1000 / 1600 / 2400 / 3200 / 4800 / 6400 / 12000 / 22800` DPI, and eight
+   stage colours. The edge labels are 100 and 24,000 DPI in 100 steps.
+2. Set **Active stage** to 2 and **Save profile**. Write **DPI to mouse**.
+   Confirm the warning and read the result. It must say **USB transfer
+   completed — not verified** (or the mock wording in `--mock`).
+3. Move the mouse slowly across the pad. Compare cursor speed with the
+   previous known speed. Optionally use an application that reports pointer
+   movement (for example a small X/Y capture window) and move the mouse by a
+   fixed distance.
+4. Press the mouse's DPI +/− buttons. The active stage must cycle among the
+   configured stages. Record the active stage indicator LED and compare it
+   with the colour in the **DPI** table.
+5. Change one stage value (for example stage 2: 1600 → 1700), save and write.
+   Move the mouse and observe the speed change. If the speed changes by the
+   expected small amount, the 100-DPI encoder path is working.
+6. Change **Stage count** (for example 8 → 3) and set **Active stage** to a
+   value in the new range. Save and write. Press DPI +/− and check that the
+   cycle respects the stage count. Restore 8 stages afterwards.
+7. Change one stage colour and write. Press DPI +/− until that stage is active
+   and check the LED colour.
+8. Reconnect the mouse. Recheck the active stage, DPI values, stage count and
+   colours. A value that survives reconnect means the `0x08` commit persisted
+   it; the application still reports the result as unverified because it did
+   not read it back.
+9. High-DPI range test (do not cross 12,000):
+   - The factory default stage 8 is 22,800 DPI. If the current active value is
+     already above 12,000, change it to another high value such as 16,000 and
+     write. Check the speed.
+   - If moving a stage from ≤12,000 to >12,000 or vice versa is desired, the
+     UI/API will refuse it. That is intentional: the needed vendor high-range
+     flag command is not captured. Record this as a remaining limitation, not
+     as a mouse failure.
+
+## Polling rate
+
+The configured rate is the mouse's reporting rate, not the USB descriptor's
+`bInterval`. Use a Linux evdev measurement tool on the mouse's event node.
+
+1. Find the event node:
+
+   ```bash
+   libinput list-devices
+   # or:
+   grep -H . /sys/class/input/event*/device/name | grep -i 'mouse'
+   ```
+
+   Use the node that receives the mouse's motion events, not the keyboard
+   interface of the same composite device.
+2. Install/build a report-rate tool. `evhz` (AUR or its upstream source) is the
+   small standard tool for this:
+
+   ```bash
+   sudo evhz -d /dev/input/eventN
+   ```
+
+   `libinput debug-events --device /dev/input/eventN` or `evtest` can also be
+   used to see motion events and timestamps, but they do not compute a rate as
+   directly. The reading must be taken while the mouse is moving; an idle
+   mouse reports no motion. Kernel/HID coalescing and the surface can affect
+   the exact number.
+3. In **Performance** (or the polling select), choose **125 Hz**, save, and
+   write **Polling rate**. Move the mouse continuously and record the measured
+   rate. It should be approximately 125 Hz (not exactly 125 on every sample).
+4. Repeat for **250**, **500** and **1000 Hz**. The capture-confirmed code
+   mapping is `08`, `04`, `02`, `01` respectively. Record the observed rate
+   and any deviation.
+5. Reconnect and repeat the 1000 Hz measurement. Check whether the last
+   setting persisted. Also verify that DPI, lighting and button behaviour were
+   not changed by the polling write.
+6. If the measured rate does not change, check:
+   - the correct event node;
+   - that the write result was not a failure (the log shows the transfer
+     step);
+   - that the mouse is wired and not in a power-saving/wireless mode. The
+     supplied captures are from the wired target.
+
+## Lighting
+
+For each mode, use **Lighting** → **Effect**, set the controls shown by the
+UI, **Save profile**, then **Write lighting**. The UI hides parameters that a
+mode does not transmit.
+
+1. **Off**: mode 0. Write. All lighting should turn off.
+2. **Standard**:
+   - Fixed red (`#ff0000`), intensity high, loop colours off. Write.
+   - Change fixed colour to green and blue; each should change the LEDs.
+   - Enable loop colours; the LEDs should cycle.
+   - Change intensity low/middle/high (the captured range is 0–255) and
+     compare brightness.
+3. **Breathing**: set pulsation 0 (slow) and 4 (fast), with loop colours.
+   Verify the breathing rate and that the cycle uses the device palette.
+4. **Neon**: pulsation 0/4 and intensity low/high. Verify both change the
+   effect.
+5. **Wave**: pulsation 0/4 and intensity low/high. These match captures
+   33–36 and 45.
+6. **Key reaction**: intensity and loop/fixed colour. Write `05 ff 02` for
+   high/loop and `05 ff 00` for high/fixed, as in captures 46–49.
+7. **Trailing** and **Drag back and forth**: length 0 (short) and 4 (long),
+   loop/fixed colour. Compare captures 50–53. The wire length byte is
+   `4 - length`.
+8. **Slide**: intensity and loop colour. The wire byte for loop is `01`,
+   fixed is `00` (capture 54).
+9. **YO-YO**: intensity, length and loop/fixed colour. The vendor byte packs
+   colour in the low nibble and `4 - length` in the high nibble. Verify both
+   the direction/length and colour. The capture label mentions pulsation; the
+   encoder and captured bytes use the length field. Record which physical
+   parameter changes.
+10. **Marbles**: intensity and length. Verify both. As with YO-YO, the capture
+    label mentions pulsation, but the encoder sends length.
+11. **Flying star**: intensity and loop/fixed colour.
+12. After each test, reconnect the mouse and confirm the mode, colour,
+    intensity/speed/length and loop setting persist. The result is still
+    reported as unverified by the application.
+
+The eight-colour cycle palette is constant in all captures. This application
+does not rewrite it. If the loop colours on the mouse differ from
+`red, green, blue, yellow, magenta, cyan, orange, white`, the palette was
+likely set by another tool; record it rather than assuming it is wrong.
+
+## Recording results
+
+For each test, record:
+
+- date, app version, KDE/Plasma/KWin and session type;
+- `--diagnostics` JSON before and after;
+- the profile values (DPI stages, active stage, polling rate, lighting mode
+  and parameters, fixed colour) and the exact write button used;
+- the USB transfer result and any failure step shown by the app;
+- the observed physical behaviour (cursor speed, measured report rate, LED
+  effect, persistence after reconnect);
+- for failures, the full app log and whether reconnect restored normal
+  behaviour.
+
+Do not describe a hardware test as passed based on the mock backend, a unit
+test, or a successful USB transfer. A physical observation is required.

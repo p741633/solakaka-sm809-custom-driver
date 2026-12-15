@@ -17,6 +17,12 @@ type Backend interface {
 	Scan() ([]usb.Device, error)
 	Verify(ctx context.Context, d usb.Device) Compatibility
 	WriteLayer(ctx context.Context, d usb.Device, layer int, table holtek.Table) error
+	// ApplyPollingRate, ApplyDPI and ApplyLighting send only the commands
+	// belonging to that feature and the captured 0x08 commit. They never
+	// read back the result.
+	ApplyPollingRate(ctx context.Context, d usb.Device, hz int) error
+	ApplyDPI(ctx context.Context, d usb.Device, cfg holtek.DPIConfig) error
+	ApplyLighting(ctx context.Context, d usb.Device, cfg holtek.LightingConfig) error
 	// ReadFeature performs a read-only HID GET_REPORT on the configuration
 	// interface. It never sends SET_REPORT or an OUT transfer.
 	ReadFeature(ctx context.Context, d usb.Device) (FeatureProbe, error)
@@ -119,13 +125,21 @@ func failedCompatibility(checks []Check, err error) Compatibility {
 }
 
 type usbfsTransport struct {
-	h   *usb.Handle
-	log *slog.Logger
-	key holtek.Key
+	h       *usb.Handle
+	log     *slog.Logger
+	key     holtek.Key
+	feature string
 }
 
 // SetCipherKey lets the writer update the key used for decoding log records.
 func (t *usbfsTransport) SetCipherKey(key holtek.Key) { t.key = key }
+
+func (t *usbfsTransport) featureName() string {
+	if t.feature == "" {
+		return "configuration"
+	}
+	return t.feature
+}
 
 func (t *usbfsTransport) cipherKey() holtek.Key {
 	if t.key == (holtek.Key{}) {
@@ -138,10 +152,10 @@ func (t *usbfsTransport) SetFeature(packet holtek.Packet) error {
 	plain := holtek.DecryptWithKey(packet, t.cipherKey())
 	err := t.h.SetFeature(holtek.ConfigurationInterface, packet[:])
 	if err != nil {
-		t.logger().Warn("[USB] SET_REPORT", "feature", "button-table", "command", fmt.Sprintf("0x%02x", plain[0]), "interface", holtek.ConfigurationInterface, "reportId", holtek.FeatureReportID, "payloadLength", len(packet), "result", "failed", "error", err)
+		t.logger().Warn("[USB] SET_REPORT", "feature", t.featureName(), "command", fmt.Sprintf("0x%02x", plain[0]), "interface", holtek.ConfigurationInterface, "reportId", holtek.FeatureReportID, "payloadLength", len(packet), "result", "failed", "error", err)
 		return err
 	}
-	t.logger().Info("[USB] SET_REPORT", "feature", "button-table", "command", fmt.Sprintf("0x%02x", plain[0]), "interface", holtek.ConfigurationInterface, "reportId", holtek.FeatureReportID, "payloadLength", len(packet), "result", "ok")
+	t.logger().Info("[USB] SET_REPORT", "feature", t.featureName(), "command", fmt.Sprintf("0x%02x", plain[0]), "interface", holtek.ConfigurationInterface, "reportId", holtek.FeatureReportID, "payloadLength", len(packet), "result", "ok")
 	return nil
 }
 
@@ -232,12 +246,83 @@ func (b RealBackend) WriteLayer(ctx context.Context, d usb.Device, layer int, ta
 	if len(raw) != len(holtek.ExpectedReportDescriptor) || string(raw) != string(holtek.ExpectedReportDescriptor[:]) {
 		return errors.New("device: configuration HID report descriptor changed; write cancelled before any packet was sent")
 	}
-	if err := holtek.WriteLayer(ctx, &usbfsTransport{h: h, log: b.logger(), key: holtek.DefaultKey}, layer, table, 30*time.Millisecond); err != nil {
+	if err := holtek.WriteLayer(ctx, &usbfsTransport{h: h, log: b.logger(), key: holtek.DefaultKey, feature: "button-table"}, layer, table, 30*time.Millisecond); err != nil {
 		b.logger().Warn("[USB] button-table sequence", "layer", layer, "result", "failed", "error", err)
 		return err
 	}
 	b.logger().Info("[USB] button-table sequence", "layer", layer, "result", "transfers-complete", "verification", "read-back-unavailable")
 	return nil
+}
+
+// applyFeature opens the configuration interface, re-checks the live device
+// identity and report descriptor, then performs the supplied feature
+// transfer sequence. Like WriteLayer it never retries automatically.
+func (b RealBackend) applyFeature(ctx context.Context, d usb.Device, feature string, fn func(*usbfsTransport) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	current, err := b.Scan()
+	if err != nil {
+		return fmt.Errorf("device: cannot re-scan USB before write: %w", err)
+	}
+	found := false
+	for _, c := range current {
+		if c.Fingerprint() == d.Fingerprint() {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return errors.New("device: the selected mouse is no longer present; write cancelled before any packet was sent")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	h, err := usb.OpenUSB(d.Node)
+	if err != nil {
+		return err
+	}
+	defer h.Close()
+	if err := h.ClaimInterface(holtek.ConfigurationInterface); err != nil {
+		return err
+	}
+	raw, err := h.GetHIDReportDescriptor(holtek.ConfigurationInterface, 256)
+	if err != nil {
+		return err
+	}
+	if len(raw) != len(holtek.ExpectedReportDescriptor) || string(raw) != string(holtek.ExpectedReportDescriptor[:]) {
+		return errors.New("device: configuration HID report descriptor changed; write cancelled before any packet was sent")
+	}
+	transport := &usbfsTransport{h: h, log: b.logger(), key: holtek.DefaultKey, feature: feature}
+	if err := fn(transport); err != nil {
+		b.logger().Warn("[USB] feature sequence", "feature", feature, "result", "failed", "error", err)
+		return err
+	}
+	b.logger().Info("[USB] feature sequence", "feature", feature, "result", "transfers-complete", "verification", "read-back-unavailable")
+	return nil
+}
+
+// ApplyPollingRate sends the 0x01 polling-rate command and the 0x08 commit.
+func (b RealBackend) ApplyPollingRate(ctx context.Context, d usb.Device, hz int) error {
+	return b.applyFeature(ctx, d, "polling-rate", func(t *usbfsTransport) error {
+		return holtek.WritePollingRate(ctx, t, hz, 30*time.Millisecond)
+	})
+}
+
+// ApplyDPI sends the active-stage, DPI-colour and DPI-table blocks and the
+// 0x08 commit. It does not touch button, polling or lighting blocks.
+func (b RealBackend) ApplyDPI(ctx context.Context, d usb.Device, cfg holtek.DPIConfig) error {
+	return b.applyFeature(ctx, d, "dpi", func(t *usbfsTransport) error {
+		return holtek.WriteDPIConfig(ctx, t, cfg, 30*time.Millisecond)
+	})
+}
+
+// ApplyLighting sends the 0x0c fixed-colour and 0x0d lighting commands and
+// the 0x08 commit. The cycle palette (0x10 index 0) is not rewritten.
+func (b RealBackend) ApplyLighting(ctx context.Context, d usb.Device, cfg holtek.LightingConfig) error {
+	return b.applyFeature(ctx, d, "lighting", func(t *usbfsTransport) error {
+		return holtek.WriteLighting(ctx, t, cfg, 30*time.Millisecond)
+	})
 }
 
 // ReadFeature opens the configuration interface, verifies its HID report

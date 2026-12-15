@@ -5,10 +5,9 @@ chip family Holtek. The same USB ID is shared by several OEM mice, so the
 application does not rely on the ID or the product string alone.
 
 This file is the source of truth for what the UI may offer. The same matrix is
-rendered in the app on the **Device** page, the informational DPI and Lighting
-pages, the **Macros** page (Software Macro, host-side) and the Performance
-page's firmware-limitation section. The Performance page's KDE/KWin controls
-are OS settings and are listed separately in the matrix below.
+rendered in the app on the **Device** page, the **DPI**, **Lighting** and
+**Performance** pages. The Performance page's KDE/KWin controls are OS
+settings and are listed separately in the matrix below.
 
 ## 1. Verified target facts
 
@@ -65,13 +64,11 @@ capture evidence is in [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md).
 | Read current button table | yes (explanation) | no | no | no | No read-back command exists. The 0x83 handshake returns a token, not the table. |
 | Feature-report diagnostic (GET_REPORT) | yes | yes | yes | **yes** (read transfer only) | The GET_REPORT-only reply is zeros with the target key; the 0x83/GET_REPORT handshake returns the token. Neither is configuration. |
 | Verify write by read-back | no | no | no | no | Every write result is labelled “USB transfer completed — not verified”. |
-| DPI values / stages / colours / active stage | yes (evidence page) | no | partial capture evidence | no | Captures show 0x11 (eight one-byte values) and 0x10 (two 8×RGB tables). Capture 18 changed 0x11 byte 1 `0x26`→`0x27` and index `03`→`08`. Encoding/transaction incomplete; no write implemented. |
+| DPI values / stages / colours / active stage | yes | yes | yes (captures 19–58 + vendor encoder) | no | 0x11 table (eight codes), 0x0b active stage and 0x10 index 1 stages colours. Encoding and transaction are documented in [usb-protocol.md](usb-protocol.md). The feature-only write is not hardware tested. Changing a stage across 12,000 DPI is blocked pending the uncaptured high-range flag command. |
 | DPI switching via firmware button action | yes | yes | yes (captured codes) | no (not exercised) | `07 00 01 00` DPI+ and `07 00 02 00` DPI− observed in captures 15/16. |
-| Lighting On/Off, RGB, effects | yes (evidence page) | no | partial capture evidence | no | 0x0d three-byte payload changes with lighting mode (00/01/02/04); 0x10 colour tables exist. Brightness/speed/colour/zone semantics and transaction are incomplete; no write implemented. |
-| Polling-rate value | yes (evidence page) | no | partial capture evidence | no | Capture 02 correlates 0x01 argument `02` with 1000→500 Hz; other rates and the write transaction are unknown. Polling cycle/+/- exist as button actions. |
+| Lighting On/Off, RGB, effects | yes | yes | yes (captures 33–58) | no | All twelve 0x0d modes, per-mode parameters, 0x0c fixed RGB and the 0x10 colour blocks are documented in [usb-protocol.md](usb-protocol.md). The lighting write does not rewrite the cycle palette. Not hardware tested. |
+| Polling-rate value | yes | yes | yes (captures 22–25) | no | 0x01 argument 08=125 Hz, 04=250 Hz, 02=500 Hz, 01=1000 Hz. Four rates only; the feature-only write is not hardware tested. Polling cycle/+/- remain button actions. |
 | Debounce / key response | yes (explanation) | no | none | no | No debounce command is identified. Per-button rapid fire is not a global debounce setting. |
-| Hardware macros | yes (explanation) | no | none | no | No macro storage/upload/playback command in the captures. |
-| Software Macros (Host-side) | yes | yes | n/a (host) | n/a (host-side) | Implemented in the application: profile storage, editing, recording through evdev, playback through Linux uinput. **Not sent to the mouse.** Playback was not verified by observing injected input in a focused application; uinput device creation was verified. Recording was not physically verified because `/dev/input/event*` was permission-denied in the development session (the app reported the exact error). |
 | Mouse speed (OS pointer acceleration) | yes | yes | n/a (OS) | no (not firmware) | KDE/KWin `pointerAcceleration` per-device property via D-Bus. |
 | Scroll speed (OS) | yes | yes | n/a (OS) | no (not firmware) | KDE/KWin `scrollFactor` per-device property using Plasma's presets. |
 | Double-click speed (OS) | yes | yes | n/a (OS) | no (not firmware) | Global KDE `DoubleClickInterval` in `kdeglobals`; 100–2000 ms. |
@@ -79,8 +76,8 @@ capture evidence is in [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md).
 | Factory reset | no | no | no | no | No firmware reset command is identified. Local profile reset is not a factory reset. |
 
 The in-app matrix contains the full list with the requested statuses. Product
-advertising for DPI, RGB lighting or macros on a related OEM mouse is not
-evidence for a command on this firmware.
+advertising for DPI or RGB lighting on a related OEM mouse is not evidence for
+a command on this firmware.
 
 ## 3. Button-table model
 
@@ -88,9 +85,9 @@ The table is 16 entries of 4 bytes. The app exposes each entry as a numbered
 slot, separately for layer 1 and layer 2.
 
 - The physical button-to-slot mapping is derived from the official-driver
-  captures (2026-12-15), not read from the device. The UI shows the physical
-  button number and the protocol slot. The capture evidence and the
-  confidence caveat for buttons 4/9 are in
+  captures (2026-12-15), not read from the device. The Keys page shows the
+  physical button number; the protocol slot remains internal. The capture
+  evidence and the confidence caveat for buttons 4/9 are in
   [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md) §5.3.
 - The entire 64-byte layer is written. The protocol has no per-entry write.
 - The reference's two default layers are local starting points; they are not
@@ -166,10 +163,6 @@ verification is a gate, not a substitute for this live check.
 - KDE/KWin OS pointer settings: a per-device `pointerAcceleration` change was
   applied, read back and restored through the live KWin D-Bus API. This is
   host-level evidence, not mouse firmware verification.
-- Linux uinput device creation and destruction for the software-macro engine
-  was exercised on the development machine with the opt-in
-  `SM809_TEST_UINPUT=1` test. No macro event was injected into the desktop by
-  that test.
 
 ### Not verified on the attached mouse
 
@@ -181,28 +174,30 @@ verification is a gate, not a substitute for this live check.
   behavior after reconnect. The physical button-to-slot mapping is
   capture-derived, not established by pressing buttons in this session.
 - Whether the target's factory table matches the Argus reference defaults.
-- Software-macro playback into a focused application (the engine and uinput
-  device setup are implemented and tested, but observed injection into a
-  target window was not performed).
 
 ### Not applicable / unsupported
 
-- Host-side DPI, polling, lighting, debounce and factory-reset **writes** are
-  not implemented. The captures provide partial command evidence (see
-  [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md)), but not enough to address
-  each setting safely without overwriting unknown configuration. This is not
-  the same as proving the hardware cannot support them.
-- Onboard hardware macros are not implemented. Software macros are implemented
-  as a separate host-side feature and are never written to the mouse.
+- DPI, polling and lighting writes are implemented from captures 19–58 but
+  have not been run on physical hardware. Their feature-only transaction
+  (selected blocks + commit) is not present in the vendor captures; the
+  vendor always writes every block. The controlled test procedure is in
+  [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).
+- Changing a DPI stage across 12,000 DPI is blocked. The vendor high-range
+  flag command (`0x07`), the vendor `0x04` command and a vendor `0x8b`
+  handshake step appear only in the downloaded vendor application, not in any
+  supplied capture.
+- Debounce, lift-off, sleep, sensor and factory-reset **writes** are not
+  implemented. No such command appears in the captures.
 - Button-table read-back: not available by protocol. The read-only feature
   report diagnostic is not a table read.
 - Onboard profile switching: no selector command identified.
-- The Beken `04f3:026e` SM809/SM809 Pro protocol (including its DPI, lighting,
-  macro and debounce commands) is a different chip and is not used.
+- The Beken `04f3:026e` SM809/SM809 Pro protocol (including its DPI, lighting
+  and debounce commands) is a different chip and is not used.
 
-The complete test procedure is in [TESTING.md](TESTING.md). The final
-deliverable must be read with the limitation above: this checkout does not
-contain a claim of a physically verified configuration write.
+The complete test procedures are in [TESTING.md](TESTING.md) and
+[HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md). The final deliverable
+must be read with the limitation above: this checkout does not contain a
+claim of a physically verified configuration write.
 
 ## 6. Why the reference defaults are local-only
 

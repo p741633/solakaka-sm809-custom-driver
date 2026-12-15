@@ -15,6 +15,10 @@ import (
 type MockBackend struct {
 	mu     sync.Mutex
 	Writes []MockWrite
+
+	PollingWrites  []int
+	DPIWrites      []holtek.DPIConfig
+	LightingWrites []holtek.LightingConfig
 }
 
 // MockWrite is one simulated transfer.
@@ -61,6 +65,64 @@ func (m *MockBackend) WriteLayer(ctx context.Context, d usb.Device, layer int, t
 	}
 	m.mu.Lock()
 	m.Writes = append(m.Writes, MockWrite{Layer: layer, Table: table, At: time.Now().UTC()})
+	m.mu.Unlock()
+	return nil
+}
+
+// ApplyPollingRate validates and simulates the 0x01 sequence.
+func (m *MockBackend) ApplyPollingRate(ctx context.Context, d usb.Device, hz int) error {
+	steps, err := holtek.PollingSteps(hz)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := holtek.Command(holtek.CmdPollingRate, steps[0].Data); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.PollingWrites = append(m.PollingWrites, hz)
+	m.mu.Unlock()
+	return nil
+}
+
+// ApplyDPI validates and simulates the active-stage/colour/DPI sequence.
+func (m *MockBackend) ApplyDPI(ctx context.Context, d usb.Device, cfg holtek.DPIConfig) error {
+	steps, err := holtek.DPISteps(cfg)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	for _, step := range steps {
+		if _, err := holtek.Command(step.Cmd, step.Data); err != nil {
+			return err
+		}
+	}
+	m.mu.Lock()
+	m.DPIWrites = append(m.DPIWrites, cfg)
+	m.mu.Unlock()
+	return nil
+}
+
+// ApplyLighting validates and simulates the 0x0c/0x0d sequence.
+func (m *MockBackend) ApplyLighting(ctx context.Context, d usb.Device, cfg holtek.LightingConfig) error {
+	steps, err := holtek.LightingSteps(cfg)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	for _, step := range steps {
+		if _, err := holtek.Command(step.Cmd, step.Data); err != nil {
+			return err
+		}
+	}
+	m.mu.Lock()
+	m.LightingWrites = append(m.LightingWrites, cfg)
 	m.mu.Unlock()
 	return nil
 }

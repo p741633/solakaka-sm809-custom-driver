@@ -4,29 +4,6 @@
 let LANG = 'en';
 const L = (ru, en) => (LANG === 'ru' ? ru : en);
 
-// HID keyboard usages by KeyboardEvent.code (physical key, layout independent).
-const HID = (() => {
-  const m = {};
-  for (let i = 0; i < 26; i++) m['Key' + String.fromCharCode(65 + i)] = 4 + i;
-  for (let i = 1; i <= 9; i++) m['Digit' + i] = 29 + i;
-  m.Digit0 = 39;
-  Object.assign(m, {
-    Enter: 40, Escape: 41, Backspace: 42, Tab: 43, Space: 44, Minus: 45, Equal: 46,
-    BracketLeft: 47, BracketRight: 48, Backslash: 49, Semicolon: 51, Quote: 52, Backquote: 53,
-    Comma: 54, Period: 55, Slash: 56, CapsLock: 57,
-    PrintScreen: 70, ScrollLock: 71, Pause: 72, Insert: 73, Home: 74, PageUp: 75, Delete: 76,
-    End: 77, PageDown: 78, ArrowRight: 79, ArrowLeft: 80, ArrowDown: 81, ArrowUp: 82,
-    NumLock: 83, NumpadDivide: 84, NumpadMultiply: 85, NumpadSubtract: 86, NumpadAdd: 87,
-    NumpadEnter: 88, Numpad0: 98, NumpadDecimal: 99, IntlBackslash: 100, ContextMenu: 101,
-    ControlLeft: 224, ShiftLeft: 225, AltLeft: 226, MetaLeft: 227,
-    ControlRight: 228, ShiftRight: 229, AltRight: 230, MetaRight: 231,
-  });
-  for (let i = 1; i <= 9; i++) m['Numpad' + i] = 88 + i;
-  for (let i = 1; i <= 12; i++) m['F' + i] = 57 + i;
-  for (let i = 13; i <= 24; i++) m['F' + i] = 91 + i; // F13 = 104
-  return m;
-})();
-
 // Language-neutral key cap names; the rest is translated in keyName().
 const HID_CAP = (() => {
   const n = {};
@@ -61,7 +38,7 @@ function keyName(c) {
   return t ? L(t[0], t[1]) : L('код ', 'code ') + c;
 }
 
-// Groups for key pickers (macro editor, combos).
+// Groups for the key combo picker.
 const KEY_GROUPS = () => [
   [L('Буквы', 'Letters'), Array.from({ length: 26 }, (_, i) => 4 + i)],
   [L('Цифры', 'Digits'), [30, 31, 32, 33, 34, 35, 36, 37, 38, 39]],
@@ -71,8 +48,6 @@ const KEY_GROUPS = () => [
   [L('F-клавиши', 'Function keys'), [58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]],
   [L('Цифровой блок', 'Numpad'), [83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99]],
 ];
-const MOUSE_KEYS = [240, 241, 242, 243, 244];
-
 // Button function catalog (codes from the vendor web driver). Names: [ru, en].
 const CATALOG = [
   { id: 'mouse', name: ['Мышь', 'Mouse'], items: [
@@ -98,7 +73,6 @@ const CATALOG = [
   { id: 'dpilock', name: ['Фиксация DPI', 'DPI lock'], items: Array.from({ length: 11 }, (_, i) => [[`DPI-фикс ${200 + i * 100}`, `DPI lock ${200 + i * 100}`], 80, i + 1, 0]) },
   { id: 'fire', name: ['Огонь', 'Rapid fire'], items: [[['Тройной выстрел', 'Triple shot'], 48, 50, 3]] },
   { id: 'special', name: ['Особые', 'Special'], items: [[['Отключить кнопку', 'Disable button'], 96, 0, 0], [['Вкл/выкл подсветку', 'Lighting on/off'], 96, 4, 0]] },
-  { id: 'macro', name: ['Макрос', 'Macro'], items: [] },
 ];
 const nm = pair => L(pair[0], pair[1]);
 
@@ -134,60 +108,3 @@ const PALETTE = [
   ['#ff99cc', 'Светло-розовый', 'Rose'], ['#ffcc99', 'Бежевый', 'Tan'], ['#ffff99', 'Светло-жёлтый', 'Light yellow'], ['#ccffcc', 'Бледно-зелёный', 'Light green'],
   ['#ccffff', 'Светло-бирюзовый', 'Light turquoise'], ['#99ccff', 'Бледно-голубой', 'Pale blue'], ['#cc99ff', 'Сиреневый', 'Lavender'], ['#ffffff', 'Белый', 'White'],
 ];
-
-// ---------------------------------------------------------------------------
-// Text → key presses. The mouse sends physical keys, so what appears on
-// screen depends on the keyboard layout active in Windows at that moment:
-// Latin text is typed correctly with an English layout, Cyrillic text with
-// the standard Russian (ЙЦУКЕН) layout.
-
-const TEXT_US = (() => {
-  const m = {};
-  for (let i = 0; i < 26; i++) { m[String.fromCharCode(97 + i)] = [4 + i, 0]; m[String.fromCharCode(65 + i)] = [4 + i, 1]; }
-  '1234567890'.split('').forEach((c, i) => { m[c] = [30 + i, 0]; });
-  '!@#$%^&*()'.split('').forEach((c, i) => { m[c] = [30 + i, 1]; });
-  Object.assign(m, {
-    ' ': [44, 0], '\n': [40, 0], '\t': [43, 0],
-    '-': [45, 0], '_': [45, 1], '=': [46, 0], '+': [46, 1], '[': [47, 0], '{': [47, 1], ']': [48, 0], '}': [48, 1],
-    '\\': [49, 0], '|': [49, 1], ';': [51, 0], ':': [51, 1], "'": [52, 0], '"': [52, 1], '`': [53, 0], '~': [53, 1],
-    ',': [54, 0], '<': [54, 1], '.': [55, 0], '>': [55, 1], '/': [56, 0], '?': [56, 1],
-  });
-  return m;
-})();
-
-const TEXT_RU = (() => {
-  const m = {};
-  const rows = 'йцукенгшщзхъфывапролджэячсмитьбюё';
-  const keys = [20, 26, 8, 21, 23, 28, 24, 12, 18, 19, 47, 48, 4, 22, 7, 9, 10, 11, 13, 14, 15, 51, 52, 29, 27, 6, 25, 5, 17, 16, 54, 55, 53];
-  rows.split('').forEach((c, i) => { m[c] = [keys[i], 0]; m[c.toUpperCase()] = [keys[i], 1]; });
-  '1234567890'.split('').forEach((c, i) => { m[c] = [30 + i, 0]; });
-  Object.assign(m, {
-    '!': [30, 1], '"': [31, 1], '№': [32, 1], ';': [33, 1], '%': [34, 1], ':': [35, 1], '?': [36, 1], '*': [37, 1], '(': [38, 1], ')': [39, 1],
-    ' ': [44, 0], '\n': [40, 0], '\t': [43, 0], '-': [45, 0], '_': [45, 1], '=': [46, 0], '+': [46, 1],
-    '\\': [49, 0], '/': [49, 1], '.': [56, 0], ',': [56, 1],
-  });
-  return m;
-})();
-
-// textToEvents returns macro events (shift is held across runs of shifted
-// characters to save mouse memory) plus the layout the text needs.
-function textToEvents(text, delay = 10) {
-  text = text.replace(/\r\n?/g, '\n');
-  const hasCyr = /[а-яё]/i.test(text), hasLat = /[a-z]/i.test(text);
-  const layout = hasCyr ? 'ru' : 'en';
-  const map = hasCyr ? TEXT_RU : TEXT_US;
-  const ev = [], bad = new Set();
-  let shift = false;
-  const push = (type, code) => ev.push({ type, code, delay: ev.length ? delay : 0 });
-  for (const ch of text) {
-    const k = map[ch];
-    if (!k) { bad.add(ch === '\n' ? '⏎' : ch); continue; }
-    const [code, sh] = k;
-    if (sh && !shift) { push('keydown', 225); shift = true; }
-    if (!sh && shift) { push('keyup', 225); shift = false; }
-    push('keydown', code);
-    push('keyup', code);
-  }
-  if (shift) push('keyup', 225);
-  return { events: ev, layout, mixed: hasCyr && hasLat, unsupported: [...bad] };
-}

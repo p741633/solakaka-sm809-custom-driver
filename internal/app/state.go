@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"solakaka-sm809/internal/holtek"
-	"solakaka-sm809/internal/macro"
 	"solakaka-sm809/internal/platform"
 	"solakaka-sm809/internal/store"
 )
@@ -95,7 +94,11 @@ func (s *Server) allView() AllView {
 		Defaults:        defaults,
 		Actions:         holtek.ActionGroups(),
 		Backups:         backups,
-		MacroKeys:       macro.KeyCatalog(),
 		PhysicalButtons: holtek.PhysicalButtons(),
+
+		PerformanceDefaults: holtek.DefaultPerformanceConfig(),
+		LightingDefaults:    holtek.DefaultLightingConfig(),
+		PollingRates:        holtek.PollingRates,
+		LightingModes:       holtek.LightingModes(),
 	}
 }

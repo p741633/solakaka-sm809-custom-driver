@@ -10,9 +10,6 @@ import (
 )
 
 func (s *Server) dispatch(r *http.Request, path string) (any, error) {
-	if strings.HasPrefix(path, "macro/") {
-		return s.handleMacro(r, path)
-	}
 	switch path {
 	case "all":
 		if err := method(r, "GET"); err != nil {
@@ -259,6 +256,21 @@ func (s *Server) dispatch(r *http.Request, path string) (any, error) {
 			return nil, err
 		}
 		return s.apply(r)
+	case "profile/apply-polling":
+		if err := method(r, "POST"); err != nil {
+			return nil, err
+		}
+		return s.applyPollingRate(r)
+	case "profile/apply-dpi":
+		if err := method(r, "POST"); err != nil {
+			return nil, err
+		}
+		return s.applyDPI(r)
+	case "profile/apply-lighting":
+		if err := method(r, "POST"); err != nil {
+			return nil, err
+		}
+		return s.applyLighting(r)
 	case "settings/theme":
 		if err := method(r, "POST"); err != nil {
 			return nil, err

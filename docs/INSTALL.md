@@ -127,20 +127,6 @@ solakaka-sm809 --mock          # explicit mock device, no hardware
 `--mock` is a development mode only. The window and every result are marked
 as mock.
 
-## Software macro permissions
-
-Software Macro (Host-side) is optional and separate from mouse access. It needs
-two host permissions:
-
-- `/dev/uinput` write access for playback;
-- read access to `/dev/input/event*` for recording.
-
-These are security-sensitive (input injection and input capture). The app
-never uses sudo and never installs the permissions itself. The Macros page
-shows the current status and the exact error. See
-[KDE_WAYLAND.md](KDE_WAYLAND.md) for the optional udev/group commands. Manual
-macro creation/editing and saving do not require either permission.
-
 ## Update
 
 - Package: rebuild the package and run `sudo pacman -U` on the new artifact.
@@ -219,15 +205,6 @@ report and investigate the firmware variant.
 Interface 2 must be free. The app does not detach kernel drivers. Close other
 configuration software, reconnect the mouse and re-check. Do not run the app
 as root to bypass this.
-
-### Software macros report that /dev/uinput or /dev/input is unavailable
-
-Playback needs `/dev/uinput` write access; recording needs read access to
-`/dev/input/event*`. This is a host permission, not a mouse permission, and
-it must not be solved by running the whole GUI as root. Use the optional
-uinput/input-group setup in [KDE_WAYLAND.md](KDE_WAYLAND.md), log out and back
-in, and retry. Manual macro editing and playback may still work with only the
-uinput permission; recording is unavailable without input-device access.
 
 ### The window is blank on X11/XWayland
 

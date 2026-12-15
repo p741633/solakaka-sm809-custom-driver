@@ -225,7 +225,7 @@ Flags:
 		return 1
 	}
 	defer w.Destroy()
-	w.SetTitle("SM809 Control — SOLAKAKA SM809 Wired")
+	w.SetTitle("Solakaka SM809")
 	gui.SetIconName(w.Window(), "solakaka-sm809")
 	w.SetSize(1240, 860, webview.HintNone)
 	w.SetSize(1000, 640, webview.HintMin)

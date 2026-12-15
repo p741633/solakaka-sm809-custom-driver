@@ -266,8 +266,8 @@ value editors:
 - `0x02 01`, `0x0b 02`, `0x0c ff`: constant in all labelled captures;
   semantics unknown. **Not sent by this application.**
 
-The Beken `04f3:026e` SM809-Control DPI, lighting, polling and macro commands
-are a different chip and protocol and are not used here.
+The Beken `04f3:026e` SM809-Control commands are a different chip and protocol
+and are not used here.
 
 ## 7. Read-back and limits
 
@@ -312,7 +312,9 @@ application therefore:
   session. The write path is covered by protocol, sequence and mock tests,
   but the result cannot be read back from the mouse.
 - No DPI, lighting, polling, performance or factory-reset write was
-  attempted.
+  attempted on the physical target. Those feature writes were implemented
+  later from captures 19–58 (see [usb-protocol.md](usb-protocol.md)) but are
+  still not physical-write verified.
 - No firmware flashing or destructive operation exists in this application.
 
 ### 8.3 Still unknown
@@ -321,12 +323,13 @@ application therefore:
   the other three untouched on the device.
 - Whether the vendor driver's omitted commands (`0x02`, `0x01`, `0x0b`,
   `0x0c`, `0x0d`) are required for a given firmware revision.
-- The complete DPI encoding, lighting parameters, polling-rate mapping and
-  all performance/sensor settings.
+- The complete DPI encoding, lighting parameters and polling-rate mapping are
+  documented in [usb-protocol.md](usb-protocol.md). The high-DPI range flag
+  (vendor 0x07), vendor 0x04 and vendor 0x8b remain uncaptured, and all
+  performance/sensor/debounce settings remain unknown.
 - The meaning of the eight-byte `0x11` DPI table and the two colour tables.
 - The physical button-to-slot mapping for the layers beyond the active block 1
   (the mapping itself is derived from the active layer's captures).
-- Onboard macro storage and playback.
 
 See `docs/PROTOCOL_CAPTURES.md` for the full capture evidence, confidence
 levels and the additional captures needed to close each gap.

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"solakaka-sm809/internal/holtek"
-	"solakaka-sm809/internal/macro"
 )
 
 func newTestStore(t *testing.T) (*Store, string, string) {
@@ -345,36 +344,190 @@ func TestBackupReasonRoundTrip(t *testing.T) {
 	}
 }
 
-func TestMacrosRoundTripCloneExportAndValidation(t *testing.T) {
+func TestLegacyMacroFieldsAreIgnored(t *testing.T) {
+	s, path, backupDir := newTestStore(t)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	legacyMacros := []any{map[string]any{
+		"id": "m1", "name": "Legacy macro",
+		"steps":  []any{map[string]any{"kind": "key-down", "code": 30}},
+		"repeat": map[string]any{"count": 1},
+	}}
+	profiles, _ := doc["profiles"].([]any)
+	for _, rawProfile := range profiles {
+		p, _ := rawProfile.(map[string]any)
+		p["macros"] = legacyMacros
+	}
+	raw, err = json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = s
+
+	reopened, err := Open(path, backupDir)
+	if err != nil {
+		t.Fatalf("Open with legacy macro data: %v", err)
+	}
+	p := reopened.Snapshot().Profiles[0]
+	if p.Name != "Default" {
+		t.Fatalf("legacy profile name = %q", p.Name)
+	}
+	// Saving and exporting a legacy profile must still work and must not
+	// write the removed macro field back.
+	if _, err := reopened.SaveProfile(p); err != nil {
+		t.Fatalf("SaveProfile with legacy macro data: %v", err)
+	}
+	exp, err := reopened.Export(p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err = json.Marshal(exp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"macros"`) {
+		t.Fatalf("export retained removed macro field: %s", raw)
+	}
+	// Importing a profile exported before the removal must ignore the unknown
+	// legacy field instead of rejecting the file.
+	var legacyExport map[string]any
+	if err := json.Unmarshal(raw, &legacyExport); err != nil {
+		t.Fatal(err)
+	}
+	importProfile, _ := legacyExport["profile"].(map[string]any)
+	importProfile["macros"] = legacyMacros
+	legacyRaw, err := json.Marshal(legacyExport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.Import(legacyRaw); err != nil {
+		t.Fatalf("Import with legacy macro data: %v", err)
+	}
+}
+
+func TestOpenAddsCapturedFeatureDefaultsToOldProfiles(t *testing.T) {
+	s, path, backupDir := newTestStore(t)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	profiles, _ := doc["profiles"].([]any)
+	for _, rawProfile := range profiles {
+		p, _ := rawProfile.(map[string]any)
+		delete(p, "configVersion")
+		delete(p, "performance")
+		delete(p, "lighting")
+	}
+	raw, err = json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = s
+	reopened, err := Open(path, backupDir)
+	if err != nil {
+		t.Fatalf("Open with pre-feature profile: %v", err)
+	}
+	p := reopened.Snapshot().Profiles[0]
+	if p.ConfigVersion != ProfileConfigVersion {
+		t.Fatalf("config version = %d", p.ConfigVersion)
+	}
+	wantPerformance := holtek.DefaultPerformanceConfig()
+	if p.Performance != wantPerformance {
+		t.Fatalf("performance defaults = %+v, want %+v", p.Performance, wantPerformance)
+	}
+	wantLighting := holtek.DefaultLightingConfig()
+	if p.Lighting != wantLighting {
+		t.Fatalf("lighting defaults = %+v, want %+v", p.Lighting, wantLighting)
+	}
+}
+
+func TestSavePreservesPerformanceAndLighting(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	p := s.Snapshot().Profiles[0]
-	m := macro.Macro{ID: "m1", Name: "Copy paste", Repeat: macro.Repeat{Count: 2, IntervalMs: 100},
-		Steps: []macro.Step{{Kind: macro.KeyDown, Code: 29}, {Kind: macro.KeyDown, Code: 46}, {Kind: macro.KeyUp, Code: 46}, {Kind: macro.KeyUp, Code: 29}}}
-	p.Macros = []macro.Macro{m}
+	p.Performance.PollingRate = 500
+	p.Performance.DPI.Stages[0] = 1200
+	p.Performance.DPI.ActiveStage = 1
+	p.Performance.DPI.Colors[0] = [3]int{1, 2, 3}
+	p.Lighting.Mode = 9
+	p.Lighting.Brightness = 128
+	p.Lighting.Length = 4
+	p.Lighting.LoopColor = false
+	p.Lighting.FixedColor = [3]int{4, 5, 6}
 	saved, err := s.SaveProfile(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(saved.Macros) != 1 || saved.Macros[0].Name != m.Name {
-		t.Fatalf("macros were not saved: %+v", saved.Macros)
+	if saved.Performance != p.Performance || saved.Lighting != p.Lighting {
+		t.Fatalf("feature settings changed across save: %+v / %+v", saved.Performance, saved.Lighting)
 	}
-	// Returned values must be deep copies: mutating them must not change the store.
-	saved.Macros[0].Steps[0].Code = 1
-	got, ok := s.Profile(p.ID)
-	if !ok {
-		t.Fatal("profile not found")
+}
+
+func TestSaveBlocksDPIRangeCrossing(t *testing.T) {
+	s, _, _ := newTestStore(t)
+	p := s.Snapshot().Profiles[0]
+	p.Performance.DPI.Stages[7] = 12000
+	if _, err := s.SaveProfile(p); err == nil || !strings.Contains(err.Error(), "12000") {
+		t.Fatalf("high-to-low DPI crossing error = %v", err)
 	}
-	if got.Macros[0].Steps[0].Code != m.Steps[0].Code {
-		t.Fatal("the store returned shared macro step storage")
+	p = s.Snapshot().Profiles[0]
+	p.Performance.DPI.Stages[6] = 15000
+	if _, err := s.SaveProfile(p); err == nil || !strings.Contains(err.Error(), "12000") {
+		t.Fatalf("low-to-high DPI crossing error = %v", err)
 	}
-	dup, err := s.Duplicate(p.ID, "Macro copy")
+}
+
+func TestResetRestoresCapturedFeatureDefaults(t *testing.T) {
+	s, _, _ := newTestStore(t)
+	p := s.Snapshot().Profiles[0]
+	p.Performance.PollingRate = 125
+	p.Lighting.Mode = 0
+	if _, err := s.SaveProfile(p); err != nil {
+		t.Fatal(err)
+	}
+	reset, err := s.Reset(p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(dup.Macros) != 1 || dup.Macros[0].Name != m.Name {
-		t.Fatal("duplicate did not copy software macros")
+	if reset.Performance != holtek.DefaultPerformanceConfig() || reset.Lighting != holtek.DefaultLightingConfig() {
+		t.Fatalf("reset feature config = %+v / %+v", reset.Performance, reset.Lighting)
 	}
-	exp, err := s.Export(p.ID)
+}
+
+func TestDuplicateAndExportPreserveFeatureFields(t *testing.T) {
+	s, _, _ := newTestStore(t)
+	p := s.Snapshot().Profiles[0]
+	p.Performance.PollingRate = 250
+	p.Performance.DPI.Stages[1] = 1700
+	p.Lighting.Mode = 1
+	p.Lighting.FixedColor = [3]int{10, 20, 30}
+	saved, err := s.SaveProfile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dup, err := s.Duplicate(saved.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dup.Performance != saved.Performance || dup.Lighting != saved.Lighting || dup.ConfigVersion != saved.ConfigVersion {
+		t.Fatalf("duplicate lost feature settings: %+v", dup)
+	}
+	exp, err := s.Export(saved.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,18 +539,7 @@ func TestMacrosRoundTripCloneExportAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(imported.Macros) != 1 || imported.Macros[0].ID != m.ID {
-		t.Fatalf("import did not preserve macros: %+v", imported.Macros)
-	}
-	// Invalid and duplicate macros must be rejected without touching the store.
-	bad := p
-	bad.Macros = []macro.Macro{{ID: "bad", Name: "Bad", Steps: []macro.Step{{Kind: macro.KeyDown, Code: 0}}}}
-	if _, err := s.SaveProfile(bad); err == nil {
-		t.Fatal("invalid macro was accepted")
-	}
-	dupIDs := p
-	dupIDs.Macros = []macro.Macro{m, m}
-	if _, err := s.SaveProfile(dupIDs); err == nil {
-		t.Fatal("duplicate macro IDs were accepted")
+	if imported.Performance != saved.Performance || imported.Lighting != saved.Lighting {
+		t.Fatalf("import lost feature settings: %+v / %+v", imported.Performance, imported.Lighting)
 	}
 }

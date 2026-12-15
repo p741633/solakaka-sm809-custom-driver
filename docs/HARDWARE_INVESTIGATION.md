@@ -184,20 +184,24 @@ summary:
   `01 00 f4` for forward and `01 00 f3` for back, the reverse of the Argus
   labels.
 - Capture 18 (DPI 3200→3300) changed one byte of the 0x11 block (`0x26`→
-  `0x27`) and the 0x11 header argument (`03`→`08`). The complete encoding and
-  transaction are still not established, so no DPI value editor is offered.
-- Captures 03 and 17 show the 0x0d lighting payload changing with the mode
-  label. Brightness, speed, colour and zone semantics are not established, so
-  no lighting editor is offered.
-- Capture 02 correlates the 0x01 argument with 1000/500 Hz, but only those two
-  points exist.
+  `0x27`) and the 0x11 header argument (`03`→`08`). Captures 19–58 and the
+  vendor encoder later established the full DPI table, stage count, active
+  stage, stage colours and transaction; see
+  [usb-protocol.md](usb-protocol.md).
+- Captures 03 and 17 showed the 0x0d lighting payload changing with the mode
+  label. Captures 33–58 later established all twelve modes and their
+  parameters, the fixed RGB command and the colour blocks; see
+  [usb-protocol.md](usb-protocol.md).
+- Capture 02 correlated the 0x01 argument with 1000/500 Hz. Captures 22–25
+  later established all four rates (125/250/500/1000 Hz).
 - No capture contains macro upload or playback traffic. The observed
-  official-driver macro feature is implemented host-side as a separate
-  **Software Macro (Host-side)** feature; no onboard macro claim is made.
+  official-driver macro feature therefore has no host implementation or UI.
 
 These captures are protocol evidence, not physical verification of the
 application's write path. The 0x83/GET_REPORT handshake was physically
 performed and confirmed the cipher key; no configuration write was performed.
+The DPI, polling-rate and lighting editors were added later from captures
+19–58; they are still not physical-write verified.
 
 ## 7. OS-level interop checked in the same session
 
@@ -221,5 +225,5 @@ host pointer setting; it says nothing about mouse firmware DPI.
 - No unrelated USB devices included in the report.
 
 The remaining unknown is the configuration-write protocol for DPI, lighting,
-polling rate, debounce and macros. The evidence and the next capture steps
+polling rate and debounce. The evidence and the next capture steps
 are recorded above and in [FEATURE_AUDIT.md](FEATURE_AUDIT.md).

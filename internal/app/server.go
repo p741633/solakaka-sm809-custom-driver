@@ -40,7 +40,6 @@ type Server struct {
 	version string
 	webFS   http.FileSystem
 	kwin    *platform.KWin
-	macros  *macroRunner
 
 	applyMu sync.Mutex
 
@@ -109,7 +108,6 @@ func NewServer(opts Options) (*Server, error) {
 		version: version,
 		webFS:   http.FS(web.Files),
 		kwin:    kwin,
-		macros:  newMacroRunner(),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", s.handleAPI)

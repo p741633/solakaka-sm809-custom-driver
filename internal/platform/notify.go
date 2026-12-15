@@ -20,6 +20,6 @@ func Notify(title, body string, warning bool) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "-a", "SM809 Control", "-u", urgency, title, body)
+	cmd := exec.CommandContext(ctx, path, "-a", "SM809", "-u", urgency, title, body)
 	return cmd.Run()
 }

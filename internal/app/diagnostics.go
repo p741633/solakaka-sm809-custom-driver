@@ -20,7 +20,6 @@ func (s *Server) diagnostics() Diagnostics {
 		"The application sends the 0x12 button-table block and 0x08 commit only. It does not send the vendor driver's 0x02/0x01/0x0b/0x0c/0x0d/0x10/0x11 commands, whose full semantics are not established.",
 		"The 0c 00 00 00 entry in the reference layer-2 defaults is unknown and is preserved rather than interpreted.",
 		"DPI values, polling-rate values, lighting and factory reset are not implemented as writes. Capture evidence exists but is not sufficient to safely address and preserve the related configuration.",
-		"Software macros are host-side only (uinput playback, evdev recording). They are never written to the mouse and are not onboard macro storage.",
 		"Hardware-verified detection, protocol-layout checks and the read-only handshake are not the same as physical verification of a configuration write or button effect.",
 	}
 	return Diagnostics{
@@ -33,7 +32,6 @@ func (s *Server) diagnostics() Diagnostics {
 		Journal:           s.journal.Records(),
 		Backups:           backups,
 		LastFeatureProbe:  s.featureProbeSnapshot(),
-		MacroStatus:       s.macros.status(),
 		ReadbackSupported: false,
 		SafetyNotes:       notes,
 	}

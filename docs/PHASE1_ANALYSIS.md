@@ -4,10 +4,9 @@
 > retained for its architecture and Windows-dependency findings. For current
 > protocol facts see [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md) and
 > [PROTOCOL_HOLTEK.md](PROTOCOL_HOLTEK.md). In particular the target key is
-> `FB1570`, the 0x83/GET_REPORT/0x03 handshake is captured, and software
-> macros are now implemented as a host-side feature. Statements below that
-> refer to `FB1313` or to software macros being unimplemented describe the
-> state before the 2026-12-15 capture analysis.
+> `FB1570` and the 0x83/GET_REPORT/0x03 handshake is captured. Statements
+> below that refer to `FB1313` describe the state before the 2026-12-15
+> capture analysis.
 
 
 
@@ -295,9 +294,10 @@ Key decisions:
    button tables. Applying a layer is an explicit action. The app keeps an
    app-side last-written record and backups; it does not claim onboard profile
    switching.
-6. **Unsupported features**: DPI, Lighting, Performance and Macros remain
-   visible as pages with capability evidence and no controls. This preserves
-   the navigation structure without fabricating hardware support.
+6. **Unsupported features**: DPI, Lighting and Performance were represented
+   as informational pages with capability evidence and no controls at that
+   stage. This preserved the navigation structure without fabricating
+   hardware support.
 7. **Wayland**: no X11 hooks, no xdotool, no global input injection. The
    configured hardware actions run in the mouse firmware and are independent
    of the desktop.

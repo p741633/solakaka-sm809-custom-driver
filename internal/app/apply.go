@@ -90,7 +90,7 @@ func (s *Server) apply(r *http.Request) (any, error) {
 	}
 	if !mock {
 		go func() {
-			if err := platform.Notify("SM809: USB write transfer completed", message, false); err != nil {
+			if err := platform.Notify("SM809 settings sent", fmt.Sprintf("Layer %d was sent to the mouse.", req.Layer), false); err != nil {
 				s.log.Warn("desktop notification failed", "error", err)
 			}
 		}()
@@ -148,12 +148,12 @@ func (s *Server) notifyWriteFailure(err error, mock bool) {
 		return
 	}
 	var step *holtek.StepError
-	body := "No configuration packet was reported as transferred. Check the diagnostics."
+	body := "The settings were not sent. Check the mouse connection and try again."
 	if errors.As(err, &step) {
-		body = "The failure happened during " + step.Step + ". The mouse state is unknown. Reconnect the mouse and write a known-good table if needed."
+		body = "The transfer was interrupted. Reconnect the mouse and apply the settings again."
 	}
 	go func() {
-		if nerr := platform.Notify("SM809: USB write failed", body, true); nerr != nil {
+		if nerr := platform.Notify("SM809 settings not sent", body, true); nerr != nil {
 			s.log.Warn("desktop notification failed", "error", nerr)
 		}
 	}()

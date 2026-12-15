@@ -17,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	"solakaka-sm809/internal/holtek"
-	"solakaka-sm809/internal/macro"
 )
 
 const (
@@ -26,6 +25,11 @@ const (
 	ProfileExportSchema = 1
 	MaxBackups          = 30
 	MaxNameRunes        = 80
+
+	// ProfileConfigVersion marks profiles that carry the DPI, polling-rate
+	// and lighting configuration. Profiles written before it was added have
+	// version 0 and are filled with the captured defaults on load.
+	ProfileConfigVersion = 1
 )
 
 var (
@@ -37,14 +41,17 @@ var (
 // Profile is one local configuration. It carries both hardware button
 // tables. It is not an onboard profile and cannot select a device profile.
 type Profile struct {
-	ID     string          `json:"id"`
-	Name   string          `json:"name"`
-	Layers [2]holtek.Table `json:"layers"`
-	// Macros are host-side software macros. They are never written to the
-	// mouse and are not onboard macro storage.
-	Macros    []macro.Macro `json:"macros,omitempty"`
-	CreatedAt time.Time     `json:"createdAt"`
-	UpdatedAt time.Time     `json:"updatedAt"`
+	ID            string          `json:"id"`
+	Name          string          `json:"name"`
+	Layers        [2]holtek.Table `json:"layers"`
+	ConfigVersion int             `json:"configVersion,omitempty"`
+	// Performance holds the polling rate and DPI table. Lighting holds the
+	// 0x0c/0x0d lighting state. Both are local profile values, not a
+	// read-back from the mouse.
+	Performance holtek.PerformanceConfig `json:"performance"`
+	Lighting    holtek.LightingConfig    `json:"lighting"`
+	CreatedAt   time.Time                `json:"createdAt"`
+	UpdatedAt   time.Time                `json:"updatedAt"`
 }
 
 // Settings holds selections. The theme is deliberately client-side (KDE/WebKit
@@ -145,6 +152,9 @@ func referenceProfile(id, name string, now time.Time) (Profile, error) {
 		}
 		p.Layers[i] = layer
 	}
+	p.ConfigVersion = ProfileConfigVersion
+	p.Performance = holtek.DefaultPerformanceConfig()
+	p.Lighting = holtek.DefaultLightingConfig()
 	return p, nil
 }
 
@@ -194,25 +204,27 @@ func validateProfile(p *Profile) error {
 	if err := validateName(p.Name); err != nil {
 		return err
 	}
+	switch p.ConfigVersion {
+	case 0:
+		// Older profiles predate the performance/lighting fields. They were
+		// written against the captured default configuration; fill it in.
+		p.ConfigVersion = ProfileConfigVersion
+		p.Performance = holtek.DefaultPerformanceConfig()
+		p.Lighting = holtek.DefaultLightingConfig()
+	case ProfileConfigVersion:
+	default:
+		return fmt.Errorf("unsupported profile config version %d (this build supports %d)", p.ConfigVersion, ProfileConfigVersion)
+	}
+	if err := holtek.ValidatePerformanceConfig(p.Performance); err != nil {
+		return fmt.Errorf("performance: %w", err)
+	}
+	if err := holtek.ValidateLightingConfig(p.Lighting); err != nil {
+		return fmt.Errorf("lighting: %w", err)
+	}
 	for i, layer := range p.Layers {
 		if err := holtek.ValidateForWrite(layer); err != nil {
 			return fmt.Errorf("layer %d: %w", i+1, err)
 		}
-	}
-	ids := map[string]bool{}
-	names := map[string]bool{}
-	for i, m := range p.Macros {
-		if err := macro.Validate(m); err != nil {
-			return fmt.Errorf("macro %d: %w", i+1, err)
-		}
-		if ids[m.ID] {
-			return fmt.Errorf("macro id %q is duplicated", m.ID)
-		}
-		if names[strings.ToLower(strings.TrimSpace(m.Name))] {
-			return fmt.Errorf("macro name %q is duplicated", m.Name)
-		}
-		ids[m.ID] = true
-		names[strings.ToLower(strings.TrimSpace(m.Name))] = true
 	}
 	return nil
 }
@@ -249,7 +261,6 @@ func cloneData(d Data) Data {
 
 func cloneProfile(p Profile) Profile {
 	out := p
-	out.Macros = macro.CloneAll(p.Macros)
 	return out
 }
 
@@ -316,9 +327,11 @@ func (s *Store) SaveProfile(p Profile) (Profile, error) {
 		if s.nameTakenLocked(p.Name, p.ID) {
 			return Profile{}, ErrNameTaken
 		}
+		if err := holtek.ValidateDPIConfigTransition(existing.Performance.DPI, p.Performance.DPI); err != nil {
+			return Profile{}, err
+		}
 		p.CreatedAt = existing.CreatedAt
 		p.UpdatedAt = time.Now().UTC()
-		p.Macros = macro.CloneAll(p.Macros)
 		*existing = p
 		return cloneProfile(p), s.writeLocked()
 	}
@@ -367,7 +380,7 @@ func (s *Store) Duplicate(id, name string) (Profile, error) {
 		return Profile{}, ErrNameTaken
 	}
 	now := time.Now().UTC()
-	p := Profile{ID: newID(), Name: name, Layers: src.Layers, Macros: macro.CloneAll(src.Macros), CreatedAt: now, UpdatedAt: now}
+	p := Profile{ID: newID(), Name: name, Layers: src.Layers, ConfigVersion: src.ConfigVersion, Performance: src.Performance, Lighting: src.Lighting, CreatedAt: now, UpdatedAt: now}
 	s.data.Profiles = append(s.data.Profiles, p)
 	return cloneProfile(p), s.writeLocked()
 }
@@ -420,6 +433,9 @@ func (s *Store) Reset(id string) (Profile, error) {
 			}
 			p.Layers[layer-1] = table
 		}
+		p.ConfigVersion = ProfileConfigVersion
+		p.Performance = holtek.DefaultPerformanceConfig()
+		p.Lighting = holtek.DefaultLightingConfig()
 		p.UpdatedAt = time.Now().UTC()
 		return cloneProfile(*p), s.writeLocked()
 	}
@@ -495,12 +511,14 @@ func (s *Store) Import(raw []byte) (Profile, error) {
 	}
 	now := time.Now().UTC()
 	p := Profile{
-		ID:        newID(),
-		Name:      name,
-		Layers:    in.Profile.Layers,
-		Macros:    macro.CloneAll(in.Profile.Macros),
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:            newID(),
+		Name:          name,
+		Layers:        in.Profile.Layers,
+		ConfigVersion: in.Profile.ConfigVersion,
+		Performance:   in.Profile.Performance,
+		Lighting:      in.Profile.Lighting,
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	s.data.Profiles = append(s.data.Profiles, p)
 	return cloneProfile(p), s.writeLocked()

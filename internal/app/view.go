@@ -5,7 +5,6 @@ import (
 
 	"solakaka-sm809/internal/device"
 	"solakaka-sm809/internal/holtek"
-	"solakaka-sm809/internal/macro"
 	"solakaka-sm809/internal/platform"
 	"solakaka-sm809/internal/store"
 )
@@ -58,8 +57,15 @@ type AllView struct {
 	Defaults        [holtek.NumLayers]holtek.Table `json:"defaults"`
 	Actions         []holtek.ActionGroup           `json:"actions"`
 	Backups         []store.BackupInfo             `json:"backups"`
-	MacroKeys       []macro.KeyGroup               `json:"macroKeys"`
 	PhysicalButtons []holtek.PhysicalButton        `json:"physicalButtons"`
+
+	// Feature defaults and capabilities are what the UI is allowed to offer.
+	// They are the values recovered from the captures and the vendor app, not
+	// a read-back from the mouse.
+	PerformanceDefaults holtek.PerformanceConfig  `json:"performanceDefaults"`
+	LightingDefaults    holtek.LightingConfig     `json:"lightingDefaults"`
+	PollingRates        []int                     `json:"pollingRates"`
+	LightingModes       []holtek.LightingModeInfo `json:"lightingModes"`
 }
 
 // ApplyResult explicitly separates transfer completion from verification.
@@ -76,6 +82,20 @@ type ApplyResult struct {
 	CompletedAt time.Time `json:"completedAt"`
 }
 
+// FeatureApplyResult is the result of a polling, DPI or lighting transfer.
+// It is never a verification: the firmware has no configuration read-back.
+type FeatureApplyResult struct {
+	Feature     string    `json:"feature"`
+	Outcome     string    `json:"outcome"`
+	State       string    `json:"state"`
+	Message     string    `json:"message"`
+	ProfileID   string    `json:"profileId"`
+	ProfileName string    `json:"profileName"`
+	DeviceID    string    `json:"deviceId"`
+	Mock        bool      `json:"mock"`
+	CompletedAt time.Time `json:"completedAt"`
+}
+
 // Diagnostics is the exportable report. It never contains the API token.
 type Diagnostics struct {
 	GeneratedAt       time.Time            `json:"generatedAt"`
@@ -87,7 +107,6 @@ type Diagnostics struct {
 	Journal           []store.WriteRecord  `json:"journal"`
 	Backups           []store.BackupInfo   `json:"backups"`
 	LastFeatureProbe  *device.FeatureProbe `json:"lastFeatureProbe,omitempty"`
-	MacroStatus       MacroStatus          `json:"macroStatus"`
 	ReadbackSupported bool                 `json:"readbackSupported"`
 	SafetyNotes       []string             `json:"safetyNotes"`
 }

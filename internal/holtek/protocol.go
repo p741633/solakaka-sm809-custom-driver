@@ -69,13 +69,15 @@ const (
 // Configuration block commands additionally observed in the captures. They
 // are declared for protocol documentation and tests, not exposed as writes.
 const (
-	CmdBeginConfig   = 0x02 // capture: 02 01 00 00 00 00 00 (semantics unknown)
-	CmdPollingRate   = 0x01 // capture: 01 01 = 1000 Hz, 01 02 = 500 Hz
-	CmdUnknown0B     = 0x0b // capture: 0b 02 ... (semantics unknown)
-	CmdUnknown0C     = 0x0c // capture: 0c ff ... (semantics unknown)
-	CmdLighting      = 0x0d // capture: 0d mode param1 param2 (lighting)
-	CmdWriteBlock0   = 0x10 // capture: 10 index length + OUT block (colour tables)
-	CmdWriteDPITable = 0x11 // capture: 11 index 08 + OUT block (DPI table)
+	CmdBeginConfig    = 0x02 // capture: 02 <profile index+1>; the vendor sends 01 in every capture
+	CmdPollingRate    = 0x01 // capture 22-25: 08=125, 04=250, 02=500, 01=1000 Hz
+	CmdUnknown0B      = 0x0b // retained alias; see CmdActiveDPIStage
+	CmdUnknown0C      = 0x0c // retained alias; see CmdFixedColor
+	CmdActiveDPIStage = 0x0b // capture 26-32: 01-based active DPI stage
+	CmdFixedColor     = 0x0c // capture 47-49: fixed lighting colour R,G,B
+	CmdLighting       = 0x0d // capture 33-58: mode, parameter 1, parameter 2
+	CmdWriteBlock0    = 0x10 // capture: 10 index length 18 + 24-byte colour block
+	CmdWriteDPITable  = 0x11 // capture: 11 stage-count 08 + 8-byte DPI table
 )
 
 // Key is the six-byte cipher key. The password is part of the firmware
