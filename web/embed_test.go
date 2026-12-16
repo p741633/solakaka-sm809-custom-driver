@@ -84,6 +84,16 @@ func TestEmbeddedKeysMousePhotoAndMarkerMapping(t *testing.T) {
 	if len(photo) < 10_000 {
 		t.Fatalf("embedded mouse photo is unexpectedly small (%d bytes)", len(photo))
 	}
+	darkPhoto, err := Files.ReadFile("assets/sm809-mouse-dark.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(darkPhoto, []byte{0xff, 0xd8}) {
+		t.Fatal("embedded dark mouse asset is not a JPEG")
+	}
+	if len(darkPhoto) < 10_000 {
+		t.Fatalf("embedded dark mouse photo is unexpectedly small (%d bytes)", len(darkPhoto))
+	}
 
 	keys, err := Files.ReadFile("keys.js")
 	if err != nil {
@@ -92,6 +102,9 @@ func TestEmbeddedKeysMousePhotoAndMarkerMapping(t *testing.T) {
 	keyText := string(keys)
 	if !strings.Contains(keyText, "const SM809_MOUSE_PHOTO = 'assets/sm809-mouse.jpg'") {
 		t.Error("keys.js does not reference the embedded mouse photo")
+	}
+	if !strings.Contains(keyText, "const SM809_MOUSE_PHOTO_DARK = 'assets/sm809-mouse-dark.jpg'") {
+		t.Error("keys.js does not reference the embedded dark mouse photo")
 	}
 	for number := 1; number <= 16; number++ {
 		if !strings.Contains(keyText, "\n  "+strconv.Itoa(number)+": { x:") {
@@ -105,6 +118,11 @@ func TestEmbeddedKeysMousePhotoAndMarkerMapping(t *testing.T) {
 	}
 	if !strings.Contains(string(app), `src="${SM809_MOUSE_PHOTO}"`) {
 		t.Error("Keys UI does not render the local mouse photograph")
+	}
+	for _, required := range []string{"function mousePhotoForTheme", "function syncMousePhoto", "syncMousePhoto()"} {
+		if !strings.Contains(string(app), required) {
+			t.Errorf("Keys UI mouse photograph does not follow the active theme (%q missing)", required)
+		}
 	}
 	all := keyText + string(app)
 	for _, forbidden := range []string{"images-na.ssl-images-amazon.com", "61uTXVPziJL"} {
