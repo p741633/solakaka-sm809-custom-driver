@@ -6,7 +6,7 @@ import "fmt"
 // the official Windows driver sends to the target. Command IDs and packet
 // shapes come from USBPcap captures 19-75; the DPI lookup table comes from
 // the installed vendor application (the same FB1570 key and sensor 3311) and
-// is validated against the captured tables. See docs/usb-protocol.md.
+// is validated against the captured tables. See docs/usb-protocol/README.md.
 const (
 	NumDPIStages = 8
 
@@ -18,7 +18,7 @@ const (
 	// the DPI/100 index. Captures 59-62 show the official driver writing
 	// 24000, 16000 and 12000 DPI with only this command and no additional
 	// high-range command; the vendor application's separate 0x07 mask command
-	// remains absent from every capture (see docs/usb-protocol.md).
+	// remains absent from every capture (see docs/usb-protocol/README.md).
 	DPIHighThreshold = 12000
 
 	// Lighting parameters are bounded by the official application's sliders.
@@ -363,7 +363,7 @@ func LightingSteps(c LightingConfig) ([]WriteStep, error) {
 
 // LightingPayload returns the three 0x0d data bytes for a configuration. The
 // rules are the vendor encoder's mode switch (appendices in
-// docs/usb-protocol.md) and are verified against captures 33-58.
+// docs/usb-protocol/README.md) and are verified against captures 33-58.
 func LightingPayload(c LightingConfig) [3]byte {
 	colorMode := byte(0)
 	if c.LoopColor {

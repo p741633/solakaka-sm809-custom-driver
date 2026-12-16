@@ -527,6 +527,6 @@ func TestCaptures76To92DoNotChangeTheConfigurationPayload(t *testing.T) {
 		}
 	}
 	if checked != 18 {
-		t.Fatalf("checked %d captures in the 76-92 range, want 18 (79 is missing, 12 and 78 are duplicated)", checked)
+		t.Fatalf("checked %d captures in the 76-92 range, want 18 (79 is missing and 78 appears three times)", checked)
 	}
 }

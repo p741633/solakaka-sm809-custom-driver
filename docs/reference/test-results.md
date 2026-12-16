@@ -1,8 +1,15 @@
-# Test results — capture 00–92 pass
+# Recorded test results
 
-> Historical test log. The current test inventory and procedures are in
-> [TESTING.md](TESTING.md); the current capability and verification status is
-> in [HARDWARE_SUPPORT.md](HARDWARE_SUPPORT.md).
+> Historical test log from the December 2026 capture and UI passes. The
+> current automated test inventory is in [testing.md](testing.md); the current
+> capability and verification status is in
+> [../hardware/README.md](../hardware/README.md); physical procedures are in
+> [../hardware/verification.md](../hardware/verification.md).
+>
+> At the time of the capture pass, the button-10 capture was still numbered
+> 12. It is now `93-button10-change-fireclick-to-browsersearch.pcapng`. The
+> set still has 95 files, 94 action files and 96 transactions; only the
+> filename changed.
 
 Date: 2026-12-15
 
@@ -31,7 +38,7 @@ GOCACHE="$(mktemp -d)" go test ./...
 |---|---|---|
 | `TestCapture00IsEnumerationOnly` | pass | Capture 00 contains the target device descriptor (`04d9:a09f`, bcdDevice `03.01`) and no configuration `SET_REPORT`. |
 | `TestAllCaptureTransactionsUseOnlyCapturedCommands` | pass | All 94 action files and 96 transactions use the captured 15-command/11-OUT-block sequence and only the captured command allow-list. Captures 19 and 80 contain exactly two transactions each. |
-| `TestCaptures76To92DoNotChangeTheConfigurationPayload` | pass | All 18 files numbered 76–92 are byte-identical to the capture-76 baseline. The vendor Mouse-page settings do not reach the USB configuration channel. |
+| `TestCaptures76To92DoNotChangeTheConfigurationPayload` | pass | The decoded configuration transactions in all 18 files numbered 76–92 match the capture-76 transaction. The vendor Mouse-page settings do not reach the USB configuration channel. |
 | `TestUncapturedVendorCommandsAreBlocked` | pass | The command builders reject `0x04`, `0x07`, `0x8b`, `0x00`, `0x05`, `0x99`; every captured command ID remains constructible. |
 
 The existing cipher, payload, DPI, polling, lighting, button-table, profile,
@@ -40,8 +47,9 @@ tests also pass as part of `go test ./...`.
 
 ## Capture audit summary
 
-- 95 files present, 00–92; 79 absent; 12 duplicated twice; 78 duplicated three
-  times.
+- 95 files present at the time, numbered 00–92; 79 absent; 12 had two files
+  (button 8 and button 10) and 78 appears three times. The button-10 file was
+  later renamed from 12 to 93.
 - 00 enumeration/descriptors only; 94 action files; 96 full transactions.
 - Every configuration feature report decrypts with `FB1570` and a valid
   checksum.
@@ -55,7 +63,7 @@ tests also pass as part of `go test ./...`.
 ### Physical hardware
 
 None of the configuration writes were run on a physical SM809 Wired in this
-pass. The following remain **not hardware verified**:
+pass.
 
 The target was physically reachable and passed the read-only checks in this
 pass:
@@ -79,7 +87,7 @@ pass:
 
 No configuration write was attempted after these checks, because the mouse's
 current configuration cannot be read back or backed up and the feature-only
-write sequence is exactly the untested behavior. The device was left
+write sequence is exactly the untested behaviour. The device was left
 untouched. The list below is therefore still open:
 
 - Button-table writes and reconnection persistence.
@@ -95,14 +103,14 @@ untouched. The list below is therefore still open:
 - Configuration read-back: no command exists; it cannot be tested.
 
 The exact procedure and recording requirements are in
-[`HARDWARE_VERIFICATION.md`](HARDWARE_VERIFICATION.md). Do not mark these
+[`../hardware/verification.md`](../hardware/verification.md). Do not mark these
 tests passed on the basis of a USB transfer completing or a mock backend.
 
 ### Interactive GUI
 
-The embedded web assets were built and their automated tests passed. An
-interactive KDE session was not used for this pass; the new UI text and the
-capability matrix are covered by source/automated checks, not by a new
+The embedded web assets were built and their automated tests passed. For this
+capture-audit pass, an interactive KDE session was not used; the new UI text
+and the capability matrix are covered by source/automated checks, not by a new
 screenshot or pointer-behaviour measurement.
 
 ## Failed tests
@@ -156,3 +164,26 @@ illustration was removed.
 
 No USB protocol command was changed and no configuration write was sent to the
 physical mouse.
+
+## Documentation audit and validation (2026-12-16)
+
+The documentation tree was reorganised and reviewed against the current
+source, tests and capture files. No USB protocol command, write sequence or
+device-detection behaviour was changed. Documentation-only corrections were
+made to capability/diagnostic text, source comment references and packaging
+metadata.
+
+The default Go cache was read-only in this environment, so the checks again
+used a writable temporary cache:
+
+| Command / check | Result |
+|---|---|
+| `GOCACHE="$(mktemp -d)" go test ./...` | **pass** — all packages |
+| `GOCACHE="$(mktemp -d)" go test -race ./...` | **pass** — all packages |
+| `GOCACHE="$(mktemp -d)" go vet ./...` | **pass** |
+| `GOCACHE="$(mktemp -d)" go build -o /tmp/solakaka-sm809 ...` | **pass** |
+| Relative Markdown links, anchors and images | **pass** — all resolved |
+| `bash -n packaging/PKGBUILD` and install-script syntax | **pass** |
+| `git diff --check` | **pass** |
+
+No configuration write was sent to the physical mouse during this pass.

@@ -1,8 +1,12 @@
-# Implementation summary — capture 00–92 review
+# Implementation summary — capture review
 
-> Historical record of the capture 00–92 review. The current implementation
-> and verification status are summarised in [HARDWARE_SUPPORT.md](HARDWARE_SUPPORT.md);
-> the current protocol record is [usb-protocol.md](usb-protocol.md).
+> Historical record of the capture review that was made when the supplied set
+> was numbered 00–92. It has been archived under `reference/history/`. The
+> button-10 capture was later renamed from 12 to 93; the file count and
+> transaction count did not change. The current implementation and
+> verification status are summarised in
+> [hardware support](../../hardware/README.md); the current protocol record is
+> [usb-protocol/README.md](../../usb-protocol/README.md).
 
 Date: 2026-12-15
 
@@ -13,9 +17,11 @@ not add speculative firmware features.
 ## Evidence outcome
 
 - All **95** files were readable and were parsed, not skipped. The complete
-  per-file inventory is in [`CAPTURE_INVENTORY.md`](CAPTURE_INVENTORY.md).
-- Number **79** is missing. Number **12** has two distinct files and number
-  **78** has three distinct files; none is a byte-duplicate.
+  per-file inventory is in
+  [`usb-protocol/captures.md`](../../usb-protocol/captures.md).
+- Number **79** is missing. At the time of this pass, number **12** had two
+  distinct files; the button-10 file is now number **93**. Number **78** has
+  three distinct files; none is a byte-duplicate.
 - `00-initial-config.pcapng` is enumeration/descriptor traffic only.
 - The other **94** files contain **96** complete vendor transactions (captures
   19 and 80 contain two each). Every transaction has the captured 15-command
@@ -50,7 +56,7 @@ not add speculative firmware features.
 |---|---|
 | `internal/holtek/protocol.go` | Added the three uncaptured vendor identifiers as documentation constants, an explicit **captured-command allow-list**, `IsCapturedCommand`, and `ErrUnconfirmedCommand`. `Command`/`CommandWithKey` now refuse any identifier outside the captured set before building a packet. The existing command payloads and cipher are unchanged. |
 | `internal/holtek/protocol_test.go` | Added `TestUncapturedVendorCommandsAreBlocked`, covering 0x04/0x07/0x8b and arbitrary unknown IDs, while confirming every captured ID remains constructible. |
-| `internal/holtek/capture_test.go` | Extended the capture audit from a fixed 59–75 list to **all files in `usbpcap/`**: enumeration-only capture 00, all 94 action files and 96 transactions, the command allow-list, and byte-for-byte equality of captures 76–92 with capture 76. |
+| `internal/holtek/capture_test.go` | Extended the capture audit from a fixed 59–75 list to **all files in `usbpcap/`**: enumeration-only capture 00, all 94 action files and 96 transactions, the command allow-list, and decoded-transaction equality of captures 76–92 with capture 76. |
 | `internal/app/capabilities.go` | Updated DPI, Mouse Speed, Scroll Speed, Double Click and Key Response notes with the 76–92 evidence. Added capabilities for Enhance pointer precision, Scroll one page, Distance/lift-off and 32,000 DPI, with honest implemented/host-only/unknown statuses. |
 | `internal/app/ossettings_test.go` | Added assertions that the new capability rows remain host-only, unavailable or unknown as appropriate; the existing capability-vs-firmware separation test is preserved. |
 | `web/app.js` | The Performance page now states that the vendor Mouse-page controls produced no USB configuration change (captures 76–89), labels the acceleration toggle as the enhance-precision equivalent, and explicitly marks key response, lift-off/distance, Scroll one page and 32,000 DPI as unavailable. The existing host-setting read-back flow is unchanged. |
@@ -61,18 +67,22 @@ existing DPI/polling/lighting/button-table write sequences.
 
 ## Documentation changes
 
-- Added [`CAPTURE_INVENTORY.md`](CAPTURE_INVENTORY.md): all 95 files with size,
-  PCAPNG packet count, target VID/PID, scenario, result and analysis status.
-- Extended [`usb-protocol.md`](usb-protocol.md) to captures 00–92: the 76–92
-  negative result, the captured command/search result, the high-DPI evidence
-  table (8,000/12,000/16,000/24,000/32,000), the Mouse-page evidence matrix and
-  updated implementation/unknown lists.
-- Updated the README, `PROTOCOL_CAPTURES.md`, `PROTOCOL_HOLTEK.md`,
-  `HARDWARE_SUPPORT.md`, `HARDWARE_VERIFICATION.md`, `FEATURE_AUDIT.md` and
-  `TESTING.md` so their capture ranges, Mouse-page status and physical-test
-  checklists agree with the new evidence.
-- Added [`TEST_RESULTS.md`](TEST_RESULTS.md) with the automated results and the
-  remaining physical-validation work.
+- Added the capture inventory (now part of
+  [`usb-protocol/captures.md`](../../usb-protocol/captures.md)): all 95 files
+  with size, PCAPNG packet count, target VID/PID, scenario, result and
+  analysis status.
+- Extended the protocol record (now
+  [`usb-protocol/README.md`](../../usb-protocol/README.md)) to captures 00–92:
+  the 76–92 negative result, the captured command/search result, the high-DPI
+  evidence table (8,000/12,000/16,000/24,000/32,000), the Mouse-page evidence
+  matrix and updated implementation/unknown lists.
+- Updated the README, capture evidence, protocol record, hardware support,
+  hardware verification, feature audit, testing and test-results documents so
+  their capture ranges, Mouse-page status and physical-test checklists agree
+  with the new evidence.
+- Added the recorded test results (now
+  [`reference/test-results.md`](../test-results.md)) with the automated results
+  and the remaining physical-validation work.
 
 ## Safety decisions preserved
 
@@ -82,7 +92,7 @@ existing DPI/polling/lighting/button-table write sequences.
   lift-off/distance or 32,000 DPI.
 - Profiles remain host-local. No onboard profile selector is claimed; the
   vendor's `0x02` argument remained `01` in every capture.
-- The mouse still has no configuration read-back. Every firmware write result
-  remains **transfer completed — unverified**.
+- No configuration read-back command is known. Every firmware write result
+  remains unverified.
 - No physical mouse write was performed during this pass. The physical
   checklist remains required before claiming hardware validation.

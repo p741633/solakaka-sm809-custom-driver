@@ -1,13 +1,16 @@
 # Feature audit — DPI, lighting, performance and macros
 
-> **Later update (2026-12-15):** this pre-capture audit is retained for its
-> feature/architecture analysis. The official-driver USBPcap analysis now in
-> [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md) supersedes its protocol
+> **Historical record.** This pre-capture audit is retained for its
+> feature/architecture analysis. It has been archived under
+> `reference/history/`; links point to the current documents. The
+> official-driver USBPcap analysis now in
+> [capture evidence](../../usb-protocol/captures.md) supersedes its protocol
 > statements: the target key is `FB1570` (not `FB1313`), the 0x83/GET_REPORT/
 > 0x03 handshake is captured, the physical button-to-slot mapping and many
 > button encodings are capture-derived, partial evidence exists for DPI
 > (`0x11`/`0x10`), lighting (`0x0d`) and polling (`0x01`). Captures 19–58 (see
-> [usb-protocol.md](usb-protocol.md)) add complete polling-rate, DPI and
+> [the protocol record](../../usb-protocol/README.md)) add complete
+> polling-rate, DPI and
 > lighting protocols; captures 59–75 add high-DPI writes up to 24000 DPI,
 > profile-switch transactions and the YO-YO/Marbles parameter evidence;
 > captures 76–92 change the vendor Mouse-page performance controls and add no
@@ -243,7 +246,7 @@ the PCYes Argus reference.
 
 ## 5. Hardware capability matrix
 
-The detailed matrix is in [HARDWARE_SUPPORT.md](HARDWARE_SUPPORT.md) and in
+The detailed matrix is in [hardware support](../../hardware/README.md) and in
 the application's Device and feature pages. The short version:
 
 | Feature | Status |

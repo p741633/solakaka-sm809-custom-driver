@@ -2,8 +2,8 @@
 
 This guide describes the Arch Linux build, the required dependencies and the
 build options used by the project. Installation, udev setup and runtime
-instructions are in [INSTALLATION.md](INSTALLATION.md). Common build failures
-are covered in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+instructions are in [installation.md](installation.md). Common build failures
+are covered in [troubleshooting.md](troubleshooting.md).
 
 ## Requirements
 
@@ -15,23 +15,32 @@ are covered in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
   `gtk3` and `webkit2gtk-4.1` packages.
 - Runtime libraries: GTK 3, WebKitGTK 4.1 and glibc.
 
-Install the packages used for this checkout:
+Install the build packages:
 
 ```bash
-sudo pacman -S --needed go gcc pkgconf gtk3 webkit2gtk-4.1 libnotify kde-cli-tools kconfig
+sudo pacman -S --needed go gcc pkgconf gtk3 webkit2gtk-4.1
 ```
 
-- `libnotify` supplies `notify-send` for optional desktop notifications.
-- `kde-cli-tools` and `kconfig` are optional KDE integration packages. The
-  application uses `kdialog` for native file dialogs and
-  `kreadconfig6`/`kwriteconfig6` for the KDE double-click interval. On current
-  Arch packaging `kdialog` is a separate package; install `kdialog` if native
-  dialogs are unavailable. Systemd's `busctl` is used for KWin pointer
-  settings.
+Runtime and KDE integration packages (not needed to compile):
+
+```bash
+sudo pacman -S --needed libnotify kdialog kconfig
+```
+
+- `libnotify` supplies `notify-send` for best-effort desktop notifications.
+  The Arch package recipe currently lists `libnotify` as a dependency; a
+  source build can run without it.
+- `kdialog` provides native save/open dialogs when the native window is used.
+- `kconfig` provides `kreadconfig6`/`kwriteconfig6` for the global KDE
+  double-click interval.
+- Systemd's `busctl` is used for KWin pointer settings.
+
+On current Arch packaging `kdialog` is its own package. `kde-cli-tools` is not
+required by this application.
 
 The build needs only `go`, `gcc`, `pkgconf`, `gtk3` and `webkit2gtk-4.1`.
-`libnotify`, KDE integration packages and the runtime libraries are not
-needed to compile the Go packages.
+None of `libnotify`, `kdialog` or `kconfig` is needed to compile the Go
+packages.
 
 ## Build the executable
 
@@ -151,7 +160,8 @@ go vet ./...
 ```
 
 The tests still need the build dependencies because `go test ./...` compiles
-the desktop entry point. See [TESTING.md](TESTING.md) for the test inventory
-and [DEVELOPMENT.md](DEVELOPMENT.md) for the development workflow. A successful
-build does not verify firmware behavior; see [HARDWARE_SUPPORT.md](HARDWARE_SUPPORT.md)
+the desktop entry point. See [reference/testing.md](reference/testing.md) for
+the test inventory and [development.md](development.md) for the development
+workflow. A successful build does not verify firmware behaviour; see
+[hardware/README.md](hardware/README.md)
 for what has actually been checked on hardware.

@@ -23,10 +23,10 @@ The original `web/mouse.png` was deliberately not included: its printed
 physical button numbering belongs to the SM809 Pro UI and does not describe
 the Holtek button-table slots used by this firmware.
 
-The Keys page uses a separate product photograph,
-`web/assets/sm809-mouse.jpg`, supplied from
-<https://images-na.ssl-images-amazon.com/images/I/61uTXVPziJL.jpg>. It is
-embedded locally and is not covered by this project's MIT licence.
+The Keys page uses two theme variants of a separate product photograph,
+`web/assets/sm809-mouse.jpg` and `web/assets/sm809-mouse-dark.jpg`, supplied
+from <https://images-na.ssl-images-amazon.com/images/I/61uTXVPziJL.jpg>. They
+are embedded locally and are not covered by this project's MIT licence.
 
 ## pcyes-argus-mouse-linux
 

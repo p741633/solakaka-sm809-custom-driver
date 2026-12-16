@@ -87,7 +87,7 @@ const (
 )
 
 // Vendor command identifiers that appear in the installed Windows application
-// but in none of the supplied USBPcap files 00-92. They are recorded for the
+// but in none of the supplied USBPcap files 00-93. They are recorded for the
 // protocol documentation only and are deliberately rejected by the command
 // builders. The hypotheses often attached to them are unestablished:
 //
@@ -107,10 +107,10 @@ const (
 )
 
 // ErrUnconfirmedCommand is returned by Command/CommandWithKey for a command
-// identifier that never appears in captures 00-92. The low-level packet and
+// identifier that never appears in captures 00-93. The low-level packet and
 // cipher helpers remain usable for tests and for decoding captures; only the
 // high-level command builders enforce the capture allow-list.
-var ErrUnconfirmedCommand = errors.New("holtek: command identifier has no evidence in captures 00-92")
+var ErrUnconfirmedCommand = errors.New("holtek: command identifier has no evidence in captures 00-93")
 
 // capturedCommandIDs is the complete set of feature-report command bytes
 // observed in the target's captured configuration transactions. The 0x02
