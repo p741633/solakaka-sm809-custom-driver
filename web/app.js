@@ -58,12 +58,19 @@ function closeModal() {
   $('#modal').classList.add('hidden');
   $('#modalBox').innerHTML = '';
   modalOpen = false;
+  // A state poll may have noticed an external profile change while the modal
+  // covered the page. Apply it only after the dialog is gone.
+  if (pendingActiveSync && !switchingProfile && !switchRequestPending) {
+    pendingActiveSync = false;
+    reloadPreservingDraft().catch(e => reportError((e && e.stack) || e, 'profile-sync'));
+  }
 }
 $('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal(); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && modalOpen) { closeModal(); return; }
   if (e.key === 'Escape') closeMenus();
 });
+window.addEventListener('resize', () => { if (openMenuEl) closeMenus(); });
 
 function confirmBox(title, text, okLabel, danger) {
   return new Promise(res => {
@@ -96,6 +103,7 @@ const ICONS = {
   more: '<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
+  check: '<path d="m5 12 4.5 4.5L19 7"/>',
 };
 function icon(name, cls = '') {
   return `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -142,6 +150,10 @@ let polling = false;
 let lastPagebarSig = '';
 let lastHeaderSig = '';
 let openMenuEl = null;
+let openMenuAnchor = null;
+let switchingProfile = '';       // id of the profile currently being activated
+let switchRequestPending = false; // a switch is waiting for the unsaved-changes prompt
+let pendingActiveSync = false;   // active profile changed while a modal was open
 
 let osSettings = null;          // last /api/os-settings response
 let osSettingsLoading = false;
@@ -158,6 +170,7 @@ function device() { return S ? S.state.device : null; }
 function gate() { return device() ? device().writeGate : 'loading'; }
 function mockMode() { return !!(S && (S.state.mock || S.mock)); }
 function gateUsable() { const g = gate(); return g === 'ready' || g === 'mock'; }
+function busyNow() { return busy || !!switchingProfile; }
 
 // Physical button record for a 0-based table slot. The capture-derived
 // button number -> slot map comes from the server, never from list position.
@@ -338,7 +351,7 @@ function markDirty(rerender) {
 async function saveDraft(silent) {
   if (!draft) return false;
   if (!dirty) return true;
-  if (busy) return false;
+  if (busyNow()) return false;
   busy = true;
   renderPagebar();
   try {
@@ -362,7 +375,7 @@ async function saveDraft(silent) {
 }
 
 function discardDraft() {
-  if (!dirty || busy) return;
+  if (!dirty || busyNow()) return;
   adoptActive();
   renderAll();
   toast('Changes discarded');
@@ -378,7 +391,7 @@ const APPLY_STEPS = {
 };
 
 async function applyPage() {
-  if (!draft || busy) return;
+  if (!draft || busyNow()) return;
   if (!gateUsable()) {
     openDeviceModal();
     return;
@@ -473,13 +486,19 @@ function renderHeader() {
   const ds = deviceStatusInfo();
   const db = $('#deviceBtn');
   const sb = $('#settingsBtn');
-  const sig = [p ? p.id : '', p ? p.name : '', S.profiles.length, ds.label, ds.dot, ds.title].join('|');
+  const switchingName = switchingProfile ? ((profileById(switchingProfile) || {}).name || '') : '';
+  const sig = [p ? p.id : '', p ? p.name : '', S.profiles.length, switchingProfile, ds.label, ds.dot, ds.title].join('|');
   if (sig === lastHeaderSig) return;
   lastHeaderSig = sig;
-  pb.innerHTML = `<span class="profile-label">Profile</span><span class="profile-name">${esc(p ? p.name : 'None')}</span>${icon('chevron')}`;
-  pb.title = 'Switch profile';
-  pb.disabled = !S.profiles || !S.profiles.length;
-  pb.onclick = openProfilePicker;
+  pb.className = 'header-btn profile-btn' + (switchingProfile ? ' is-busy' : '');
+  pb.innerHTML = `<span class="profile-label">Profile</span><span class="profile-name">${esc(p ? p.name : 'None')}</span>${switchingProfile ? '<span class="profile-progress" aria-hidden="true"></span>' : icon('chevron')}`;
+  pb.title = switchingProfile ? (switchingName ? `Switching to ${switchingName}…` : 'Switching profile…') : 'Switch profile';
+  pb.disabled = !!switchingProfile || !S.profiles || !S.profiles.length;
+  pb.setAttribute('aria-expanded', String(!!(openMenuEl && openMenuAnchor === pb)));
+  pb.onclick = () => {
+    if (openMenuEl && openMenuAnchor === pb) closeMenus();
+    else openProfileMenu();
+  };
   db.className = 'header-btn status-btn';
   db.innerHTML = `<span class="dot ${ds.dot}"></span><span>${esc(ds.label)}</span>`;
   db.title = ds.title;
@@ -488,16 +507,18 @@ function renderHeader() {
   sb.onclick = openSettingsModal;
 }
 
+function showTab(id) {
+  if (!TABS.some(t => t.id === id) || id === tab) return;
+  tab = id;
+  try { localStorage.setItem('sm809.tab', tab); } catch { /* ignore */ }
+  closeMenus();
+  renderAll();
+}
+
 function renderNav() {
   const nav = $('#tabs');
   nav.innerHTML = TABS.map(t => `<button type="button" class="nav-item ${t.id === tab ? 'on' : ''}" data-tab="${t.id}" ${t.id === tab ? 'aria-current="page"' : ''}>${icon(t.icon)}<span>${esc(t.label)}</span></button>`).join('');
-  nav.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
-    if (tab === b.dataset.tab) return;
-    tab = b.dataset.tab;
-    try { localStorage.setItem('sm809.tab', tab); } catch { /* ignore */ }
-    closeMenus();
-    renderAll();
-  });
+  nav.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 }
 
 function pageMeta() {
@@ -512,7 +533,7 @@ function pageMeta() {
 
 function pagebarSignature() {
   const p = activeProfile();
-  return [tab, gate(), mockMode() ? 'm' : '', dirty ? 'd' : '', busy ? 'b' : '',
+  return [tab, gate(), mockMode() ? 'm' : '', dirty ? 'd' : '', busy ? 'b' : '', switchingProfile ? 's' : '',
     p ? p.id : '', p ? p.name : '', S.profiles.length].join('|');
 }
 
@@ -523,6 +544,7 @@ function renderPagebar() {
   lastPagebarSig = sig;
   const bar = $('#pagebar');
   const meta = pageMeta();
+  const working = busyNow();
   let actions = '';
 
   if (tab === 'profiles') {
@@ -531,12 +553,12 @@ function renderPagebar() {
     if (!gateUsable() && !mockMode()) {
       actions += `<button type="button" id="pbDeviceNote" class="connection-link"><span class="dot warn"></span>${esc(connectionNote())}</button>`;
     }
-    if (dirty) actions += `<button type="button" id="pbDiscard" class="ghost" ${busy ? 'disabled' : ''}>Discard</button>`;
-    actions += `<button type="button" id="pbSave" ${(dirty && !busy) ? '' : 'disabled'}>Save</button>`;
+    if (dirty) actions += `<button type="button" id="pbDiscard" class="ghost" ${working ? 'disabled' : ''}>Discard</button>`;
+    actions += `<button type="button" id="pbSave" ${(dirty && !working) ? '' : 'disabled'}>Save</button>`;
     const scope = tab === 'keys' ? 'button mapping' : tab === 'performance' ? 'DPI and polling rate' : 'Lighting';
     const applyTitle = !gateUsable() ? 'Connect a mouse to apply settings' : (dirty ? `Save and send ${scope} to the mouse` : `Send ${scope} to the mouse`);
-    const applyLabel = busy ? 'Working…' : 'Apply to mouse';
-    actions += `<button type="button" id="pbApply" class="primary" ${(!busy && gateUsable()) ? '' : 'disabled'} title="${esc(applyTitle)}">${esc(applyLabel)}</button>`;
+    const applyLabel = working ? 'Working…' : 'Apply to mouse';
+    actions += `<button type="button" id="pbApply" class="primary" ${(!working && gateUsable()) ? '' : 'disabled'} title="${esc(applyTitle)}">${esc(applyLabel)}</button>`;
   }
 
   bar.innerHTML = `<div class="page-heading"><h1>${esc(meta.title)}</h1>${meta.sub ? `<p>${esc(meta.sub)}</p>` : ''}${dirty ? '<span class="unsaved-chip">Unsaved changes</span>' : ''}</div><div class="page-actions">${actions}</div>`;
@@ -567,30 +589,51 @@ function closeMenus() {
   if (!openMenuEl) return;
   openMenuEl.remove();
   openMenuEl = null;
+  if (openMenuAnchor) {
+    openMenuAnchor.setAttribute('aria-expanded', 'false');
+    openMenuAnchor = null;
+  }
   document.removeEventListener('mousedown', menuOutside, true);
   document.removeEventListener('keydown', menuEscape, true);
 }
-function menuOutside(e) { if (openMenuEl && !openMenuEl.contains(e.target)) closeMenus(); }
+function menuOutside(e) {
+  if (!openMenuEl || openMenuEl.contains(e.target)) return;
+  if (openMenuAnchor && openMenuAnchor.contains(e.target)) return;
+  closeMenus();
+}
 function menuEscape(e) { if (e.key === 'Escape') closeMenus(); }
+
+// Position a fixed popup against its anchor, keeping it inside the window.
+// Prefer opening below; open above when there is no room below.
+function positionPopover(menu, anchor) {
+  const pad = 8, gap = 6;
+  const r = anchor.getBoundingClientRect();
+  const mw = menu.offsetWidth;
+  const mh = menu.offsetHeight;
+  menu.style.left = Math.max(pad, Math.min(window.innerWidth - mw - pad, r.right - mw)) + 'px';
+  let top = r.bottom + gap;
+  if (top + mh > window.innerHeight - pad) {
+    const above = r.top - mh - gap;
+    top = above >= pad ? above : Math.max(pad, window.innerHeight - mh - pad);
+  }
+  menu.style.top = top + 'px';
+}
+
 function openMenu(anchor, items) {
   closeMenus();
   const menu = document.createElement('div');
   menu.className = 'popmenu';
   menu.innerHTML = items.map((it, i) => `<button type="button" data-mi="${i}" class="${it.danger ? 'danger' : ''}" ${it.disabled ? 'disabled' : ''}>${esc(it.label)}</button>`).join('');
   document.body.appendChild(menu);
-  const r = anchor.getBoundingClientRect();
-  const mw = menu.offsetWidth;
-  const mh = menu.offsetHeight;
-  menu.style.left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw)) + 'px';
-  let top = r.bottom + 6;
-  if (top + mh > window.innerHeight - 8) top = Math.max(8, r.top - mh - 6);
-  menu.style.top = top + 'px';
+  positionPopover(menu, anchor);
   menu.querySelectorAll('[data-mi]').forEach(b => b.onclick = () => {
     const it = items[+b.dataset.mi];
     closeMenus();
     if (it && it.action) it.action();
   });
   openMenuEl = menu;
+  openMenuAnchor = anchor;
+  anchor.setAttribute('aria-expanded', 'true');
   setTimeout(() => {
     if (!openMenuEl) return;
     document.addEventListener('mousedown', menuOutside, true);
@@ -640,21 +683,64 @@ function viewProfiles(v) {
 
 async function switchProfile(id) {
   if (!S || id === S.activeProfile) return false;
-  if (!await guardDirty()) return false;
+  if (switchRequestPending || busyNow()) {
+    toast('Wait for the current operation to finish', true);
+    return false;
+  }
   const target = profileById(id);
+  if (!target) {
+    toast(friendlyError({ code: 'profile-not-found' }), true);
+    return false;
+  }
+  switchRequestPending = true;
+  let activated = false;
   try {
-    await api('profile/activate', { id });
+    if (!await guardDirty()) return false;
+    // The prompt is asynchronous; re-check before starting the request so two
+    // quick selections can never activate different profiles at once.
+    if (!S || id === S.activeProfile || busyNow()) return false;
+    switchingProfile = id;
+    closeMenus();
+    renderHeader();
+    renderPagebar();
+    const st = await api('profile/activate', { id });
+    activated = true;
+    if (st && st.activeProfile) {
+      S.state = st;
+      S.activeProfile = st.activeProfile;
+    }
+    dirty = false;
     await reloadAll(true);
-    toast('Active profile: ' + (target ? target.name : ''));
-    return true;
+    const now = activeProfile();
+    const ok = !!(now && now.id === id);
+    if (ok) toast('Active profile: ' + now.name);
+    else toast('Active profile: ' + (now ? now.name : 'None'), true);
+    return ok;
   } catch (e) {
+    if (activated) {
+      // The server did switch; refresh locally from the state we already hold
+      // rather than leaving the previous profile's draft on screen.
+      dirty = false;
+      adoptActive();
+      lastPagebarSig = '';
+      renderAll();
+      toast('Profile switched, but the window could not be refreshed. Reopen the app if the display looks stale.', true);
+      return true;
+    }
     toast(friendlyError(e), true);
     return false;
+  } finally {
+    switchRequestPending = false;
+    if (switchingProfile) {
+      switchingProfile = '';
+      renderHeader();
+      renderPagebar();
+    }
   }
 }
 
 async function createProfile() {
-  if (busy) return;
+  if (busyNow()) return;
   if (!await guardDirty()) return;
   const name = await promptBox('New profile', 'New profile', 'Create');
   if (!name) return;
@@ -667,7 +753,7 @@ async function createProfile() {
 }
 
 async function importProfile() {
-  if (busy) return;
+  if (busyNow()) return;
   if (!await guardDirty()) return;
   const text = await pickTextFile('Import profile');
   if (!text) return;
@@ -730,27 +816,62 @@ async function deleteProfile(p) {
   } catch (e) { toast(friendlyError(e), true); }
 }
 
-function openProfilePicker() {
-  if (!S) return;
-  const ps = S.profiles || [];
-  const rows = ps.map(p => `<button type="button" class="pick-row ${p.id === S.activeProfile ? 'cur' : ''}" data-pick="${esc(p.id)}">
-    <span class="pick-name">${esc(p.name)}</span>${p.id === S.activeProfile ? '<span class="badge active">Active</span>' : ''}</button>`).join('');
-  modal(`<h2>Profile</h2><div class="profile-picker">${rows}</div>
-    <div class="foot"><button type="button" id="pcManage" class="ghost">Manage profiles</button><button type="button" data-r="close" class="primary">Done</button></div>`,
-    box => {
-      box.querySelectorAll('[data-pick]').forEach(b => b.onclick = async () => {
-        const id = b.dataset.pick;
-        closeModal();
-        await switchProfile(id);
-      });
-      box.querySelector('#pcManage').onclick = () => {
-        closeModal();
-        tab = 'profiles';
-        try { localStorage.setItem('sm809.tab', tab); } catch { /* ignore */ }
-        renderAll();
-      };
-      box.querySelector('[data-r=close]').onclick = closeModal;
-    });
+// Global profile selector. It lives in the shared header so switching a profile
+// never depends on the currently visible page, and it reads the same
+// S.activeProfile state as the Profiles page and the header label.
+function openProfileMenu() {
+  if (!S || busyNow()) return;
+  const anchor = $('#profileBtn');
+  if (!anchor) return;
+  closeMenus();
+  const rows = (S.profiles || []).map(p => {
+    const active = p.id === S.activeProfile;
+    return `<button type="button" role="menuitemradio" aria-checked="${active}" class="profile-option${active ? ' cur' : ''}" data-profile-option="${esc(p.id)}"${active ? ' data-active="1"' : ''}>
+      <span class="profile-check" aria-hidden="true">${active ? icon('check') : ''}</span>
+      <span class="profile-option-name">${esc(p.name)}</span>
+      ${active ? '<span class="badge active">Active</span>' : ''}
+    </button>`;
+  }).join('');
+  const menu = document.createElement('div');
+  menu.id = 'profileMenu';
+  menu.className = 'popmenu profile-menu';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'Switch profile');
+  menu.innerHTML = `<div class="profile-menu-title">Switch profile</div>
+    <div class="profile-menu-list">${rows || '<p class="profile-menu-empty">No profiles yet.</p>'}</div>
+    <div class="profile-menu-foot"><button type="button" class="profile-manage" id="profileManage">Manage profiles…</button></div>`;
+  document.body.appendChild(menu);
+  positionPopover(menu, anchor);
+
+  menu.querySelectorAll('[data-profile-option]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.profileOption;
+    closeMenus();
+    if (id !== S.activeProfile) await switchProfile(id);
+  });
+  menu.querySelector('#profileManage').onclick = () => {
+    closeMenus();
+    showTab('profiles');
+  };
+  menu.addEventListener('keydown', e => {
+    const options = Array.from(menu.querySelectorAll('button:not(:disabled)'));
+    if (!options.length) return;
+    const i = options.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); options[(i + 1 + options.length) % options.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); options[(i - 1 + options.length) % options.length].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); options[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); options[options.length - 1].focus(); }
+  });
+
+  openMenuEl = menu;
+  openMenuAnchor = anchor;
+  anchor.setAttribute('aria-expanded', 'true');
+  const current = menu.querySelector('[data-active]') || menu.querySelector('[data-profile-option]');
+  if (current) current.focus({ preventScroll: true });
+  setTimeout(() => {
+    if (!openMenuEl) return;
+    document.addEventListener('mousedown', menuOutside, true);
+    document.addEventListener('keydown', menuEscape, true);
+  }, 0);
 }
 
 function openSettingsModal() {
@@ -1588,14 +1709,18 @@ function bindLighting(v) {
 // status updates
 
 async function pollState() {
-  if (!S || polling) return;
+  if (!S || polling || switchRequestPending || switchingProfile) return;
   polling = true;
   try {
     const st = await api('state');
-    const oldActive = S.activeProfile;
+    if (switchingProfile || switchRequestPending) return;
+    const activeChanged = !!(st.activeProfile && st.activeProfile !== S.activeProfile);
     S.state = st;
-    S.activeProfile = st.activeProfile || S.activeProfile;
-    if (S.activeProfile !== oldActive && !modalOpen) {
+    if (activeChanged) {
+      if (modalOpen) {
+        pendingActiveSync = true;
+        return;
+      }
       await reloadPreservingDraft();
       return;
     }

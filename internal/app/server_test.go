@@ -326,6 +326,54 @@ func TestProfileLifecycleThroughAPI(t *testing.T) {
 	}
 }
 
+// Switching the active profile is a local store operation. The global header
+// selector calls profile/activate, so that endpoint must never touch the
+// device and must leave every profile's saved settings intact.
+func TestProfileSwitchDoesNotWriteOrOverwriteProfiles(t *testing.T) {
+	mock := &device.MockBackend{}
+	env := newAppTestEnv(t, mock, mock)
+	first := env.st.Snapshot().Profiles[0]
+
+	rec := env.post("profile/create", map[string]string{"name": "Work"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create status = %d: %s", rec.Code, rec.Body.String())
+	}
+	work := decode[struct {
+		Profile store.Profile `json:"profile"`
+	}](t, rec).Profile
+	work.Buttons[4] = holtek.Forward
+	rec = env.post("profile/save", map[string]any{"profile": work})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save status = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	for _, id := range []string{work.ID, first.ID, work.ID} {
+		rec = env.post("profile/activate", map[string]string{"id": id})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("activate %q status = %d: %s", id, rec.Code, rec.Body.String())
+		}
+	}
+	all := decode[AllView](t, env.get("all"))
+	if all.ActiveProfile != work.ID {
+		t.Fatalf("active profile = %q, want %q", all.ActiveProfile, work.ID)
+	}
+	for _, p := range all.Profiles {
+		switch p.ID {
+		case work.ID:
+			if p.Buttons[4] != holtek.Forward {
+				t.Fatal("switching profiles overwrote the Work button table")
+			}
+		case first.ID:
+			if !p.Buttons.Equal(holtek.DefaultButtonTable()) {
+				t.Fatal("switching profiles overwrote the first profile's button table")
+			}
+		}
+	}
+	if len(mock.Writes)+len(mock.PollingWrites)+len(mock.DPIWrites)+len(mock.LightingWrites) != 0 {
+		t.Fatal("switching the active profile sent data to the mouse")
+	}
+}
+
 func TestExportAndImportThroughAPI(t *testing.T) {
 	mock := &device.MockBackend{}
 	env := newAppTestEnv(t, mock, mock)
