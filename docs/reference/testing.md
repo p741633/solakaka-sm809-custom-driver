@@ -37,7 +37,7 @@ GOCACHE="$(mktemp -d)" go test ./...
 
 | Package | What it covers |
 |---|---|
-| `internal/holtek` | Target and Argus cipher vectors, checksums, packet build/decrypt, malformed-packet rejection, `0x83` handshake/key detection/fallback/token echo, write sequence and step errors, cancellation before and after a transfer, table parsing, safety rules, captured factory defaults, locked-button validation, physical button mapping, unknown-code preservation, slot diffs, action catalog evidence, DPI/polling/lighting encoders, the captured default DPI table, 3200→3300, the four polling rates, all twelve lighting mode/parameter combinations, RGB validation, feature-only write sequences, the full 100–24,000 DPI range, the captured-command allow-list, and direct USBPcap parsing/decryption of every file 00–93 (enumeration-only 00, all 94 action files and 96 vendor transactions, high-DPI tables, profile switches, YO-YO/Marbles and the matching configuration transactions in the Mouse-page captures 76–92). |
+| `internal/holtek` | Target and Argus cipher vectors, checksums, packet build/decrypt, malformed-packet rejection, `0x83` handshake/key detection/fallback/token echo, write sequence and step errors, cancellation before and after a transfer, table parsing, safety rules, captured factory defaults, locked-button validation, physical button mapping, unknown-code preservation, slot diffs, action catalog evidence, DPI/polling/lighting encoders, the captured default DPI table, 3200→3300, the four polling rates, all twelve lighting mode/parameter combinations, RGB validation, feature-only write sequences, the full 100–24,000 DPI range, the captured-command allow-list, and direct USBPcap parsing/decryption of every file 00–94 (enumeration-only 00, all 94 action files and 96 vendor transactions, high-DPI tables, profile switches, YO-YO/Marbles and the matching configuration transactions in the Mouse-page captures 76–93). |
 | `internal/store` | Schema/version guard, atomic writes, create/save/rename/duplicate/delete/reset, last-profile guard, import/export, backup/restore, theme persistence, journal replacement, legacy profile field handling, migration of pre-feature profiles, performance/lighting round-trip and high-DPI range-crossing preservation. |
 | `internal/usb` | USBFS struct sizes, descriptor parsing of the captured target blob, interface/endpoint helpers and sysfs HID report-descriptor lookup. |
 | `internal/device` | Mock scan, automatic selection only for one device, multiple-device selection, verification cache, disconnect/reconnect invalidation, gates, write failure propagation, polling cancellation, read-only feature-report and handshake-probe gates, hardware/short/valid response decoding, mock no-bytes behaviour, and feature-write gate and validation. |
@@ -50,9 +50,9 @@ The capture audit is not a hand-picked fixture.
 `usbpcap/*.pcapng`, resolves the target by its `0x83` handshake, decrypts each
 feature report with `FB1570`, requires the captured 15-command/11-OUT-block
 sequence, and counts the expected 94 action files and 96 transactions (19 and
-80 contain two each).
-`TestCaptures76To92DoNotChangeTheConfigurationPayload` requires the decoded
-configuration transactions in all 18 files numbered 76–92 to match the
+81 contain two each).
+`TestCaptures76To93DoNotChangeTheConfigurationPayload` requires the decoded
+configuration transactions in all 18 files numbered 76–93 to match the
 capture-76 transaction, which is the evidence that the vendor Mouse-page
 settings are host-level.
 `TestUncapturedVendorCommandsAreBlocked` verifies that the command builders

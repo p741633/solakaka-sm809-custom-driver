@@ -94,7 +94,7 @@ Legend:
 | Lighting on/off, modes and RGB | yes | yes | yes (captures 17, 33–58, 65–75) | no | Implemented but not hardware verified. All twelve modes and their parameters are exposed; the cycle palette is preserved and not rewritten. |
 | Profile switching | yes | yes (local profiles only) | software; no onboard selector | no | Local profiles are implemented. Switching them writes nothing to the mouse. No onboard profile-selector command is established. |
 | Factory reset | no | no | no | no | Not implemented. Local profile reset is not a hardware factory reset. |
-| Debounce / key response | explanation only | no | no firmware command identified | no | Not implemented. Captures 90–92 show the vendor Key Response as a host-level setting; no USB field for it was found. |
+| Debounce / key response | explanation only | no | no firmware command identified | no | Not implemented. Captures 91–93 show the vendor Key Response as a host-level setting; no USB field for it was found. |
 | Lift-off / distance | explanation only | no | no command identified | no | Not implemented. No capture changes the vendor `Distance` setting. |
 | 32,000 DPI | no | no | not demonstrated | no | Rejected. No capture contains it, and the vendor encoder range used by this project is 100–24,000 DPI. |
 | Hardware macros | no | no | no macro capture | no | Not implemented. No macro upload, erase or playback command is present in the captures. |
@@ -112,7 +112,7 @@ Pointer section.
 | Mouse scroll speed | KWin `scrollFactor` using Plasma's preset values | Implemented with read-back; covered by fake-command tests. |
 | Natural scrolling | KWin `naturalScroll` | Implemented with read-back; covered by fake-command tests. |
 | Double-click speed | Global KDE `kdeglobals [KDE] DoubleClickInterval` via `kreadconfig6`/`kwriteconfig6`, followed by the KGlobalSettings notification | Implemented with read-back; covered by fake-command tests. |
-| Scroll one page | No per-device KDE/KWin equivalent identified | Not implemented. Captures 83–86 show the vendor control produces no USB configuration change. |
+| Scroll one page | No per-device KDE/KWin equivalent identified | Not implemented. Captures 84–87 show the vendor control produces no USB configuration change. |
 | Key response | No captured USB field or command | Not implemented. |
 | Lift-off / distance | No identified protocol field | Not implemented. |
 
@@ -230,7 +230,7 @@ for this live check.
   are rejected by the protocol command allow-list.
 - Debounce, lift-off, sleep, sensor and factory-reset writes are not
   implemented. No such firmware command is present in the captures. Captures
-  76–92 show the vendor Mouse-page settings are host-level.
+  76–93 show the vendor Mouse-page settings are host-level.
 - Button-table read-back is not available by protocol. The read-only feature
   report diagnostic is not a table read.
 - Onboard profile switching has no demonstrated selector command; captures

@@ -6,8 +6,8 @@ Holtek configuration interface.
 
 The record is based on:
 
-- 95 official Windows driver USBPcap files in `usbpcap/` (numbers 00–93; 79 is
-  missing and 78 appears three times);
+- 95 official Windows driver USBPcap files in `usbpcap/` (numbers 00–94,
+  unique and sequential);
 - the HID descriptors read from the attached target;
 - the Argus reference project; and
 - the tests in `internal/holtek`.
@@ -19,7 +19,7 @@ vendor application is not part of the capture set and is used only as
 supporting evidence; the command table was cross-checked against the
 captured bytes.
 
-The complete file inventory and the early 00–18 evidence are in
+The complete file inventory and the early-group evidence are in
 [captures.md](captures.md). Physical verification status is in
 [../hardware/README.md](../hardware/README.md) and
 [../hardware/verification.md](../hardware/verification.md).
@@ -199,7 +199,7 @@ plain 00 aa dd 3b 62 00 00 db    wire 26 1a ad 02 10 dc 2c 5e
 ## 4. Vendor transaction order
 
 The official driver writes the whole known configuration on every action. In
-captures 19–93 it follows this order:
+captures 19–94 it follows this order:
 
 | Order | Command | Meaning |
 |---:|---|---|
@@ -216,11 +216,11 @@ captures 19–93 it follows this order:
 | 14 | `08 aa cc ee` | commit |
 
 Every complete transaction therefore has 15 feature-report commands and 11
-interrupt-OUT blocks. Captures 19 and 80 contain two transactions each; the
+interrupt-OUT blocks. Captures 19 and 81 contain two transactions each; the
 other action captures contain one. The early capture inventory is in
 [captures.md](captures.md).
 
-Capture 93 is the button-10 capture formerly numbered 12. Its content did not
+Capture 94 is the button-10 capture formerly numbered 12. Its content did not
 change when it was renumbered; it contains the same 15-command transaction as
 the other button captures.
 
@@ -427,7 +427,7 @@ action catalog does not offer unknown codes as new assignments.
 ### 7.1 Stage count and active stage
 
 - `0x11` header data[0] is the DPI stage count. It is `03` in captures 01–17,
-  21 and 93, and `08` in captures 18–20 and 22–92.
+  21 and 94, and `08` in captures 18–20 and 22–93.
 - `0x0b` data[0] is the active DPI stage, 1-based. Captures 26–32 change this
   byte to `03`, `04`, `05`, `06`, `07`, `08`, and then `04`. Capture 19's
   default profile has active stage `02`.
@@ -663,9 +663,9 @@ The captures exercise the vendor application's local profile operations:
   configuration byte is `0x0b 06`.
 - **64 switch profile 2 → 3, DPI 6400 → 22800** — again only `0x0b` changes
   from the capture-19 default, to `08`.
-- **80 reset profile and apply** — two identical decoded transactions, both
+- **81 reset profile and apply** — two identical decoded transactions, both
   matching the capture-76 configuration payload.
-- **76–92 Mouse-page actions** — every action rewrites the same full
+- **76–93 Mouse-page actions** — every action rewrites the same full
   transaction as capture 76.
 
 The `0x02` prefix stayed `01` in every captured transaction, including the
@@ -724,7 +724,7 @@ journal is app-side state and is never presented as device state.
 | Handshake and token echo | every transaction, e.g. 19 | `0x83`, GET_REPORT, `0x03` | Confirmed |
 | Polling rate | 22–25 | `0x01` | Confirmed value map |
 | Active DPI stage | 19–21, 26–32, 63–64 | `0x0b` | Confirmed |
-| DPI stage count | 01–93 | `0x11` header | Confirmed (3 or 8) |
+| DPI stage count | 01–94 | `0x11` header | Confirmed (3 or 8) |
 | DPI value coding | 18, 19, 59–62, vendor encoder | `0x11` | Confirmed at observed points; lookup table from vendor application |
 | DPI stage colours | 19, 21 | `0x10` index 1 | Block confirmed; role strongly suspected |
 | Cycle palette | constant in all action captures | `0x10` index 0 | Confirmed constant; no editor evidenced |
@@ -735,22 +735,22 @@ journal is app-side state and is never presented as device state.
 | Marbles | 56, 72–75 | `0x0d` mode 10 | Confirmed brightness and speed |
 | Commit | every transaction | `0x08 aa cc ee` | Confirmed |
 | Begin/profile prefix | every transaction | `0x02 01` | Confirmed constant; role unconfirmed |
-| Button-table block 1 | 19, 04–16, 93 | `0x12` index 1 | Confirmed edits; physical effect unverified |
+| Button-table block 1 | 19, 04–16, 94 | `0x12` index 1 | Confirmed edits; physical effect unverified |
 | Button-table blocks 2–4 | written by vendor but never edited | `0x12` indexes 2–4 | Roles unknown |
 | Profile selector | none, including 63–64 | — | No selector demonstrated |
-| High-DPI range flag | vendor application only | `0x07` | Unverified; absent from 59–62 and 76–92 |
+| High-DPI range flag | vendor application only | `0x07` | Unverified; absent from 59–62 and 76–93 |
 | Vendor `0x04` | vendor application only | `0x04` | Unverified; gated by vendor `Distance` setting |
 | Vendor `0x8b` | vendor application only | `0x8b` | Unverified; absent from every capture |
 | Mouse move speed | 76–77 | no configuration change | Host-level in the captured vendor utility |
-| Enhance pointer precision | 78 (three files) | no configuration change | Host-level in the captured vendor utility |
-| Scroll speed | 81–82, 84–85 | no configuration change | Host-level in the captured vendor utility |
-| Scroll one page | 83–86 | no configuration change | Host-level in the captured vendor utility |
-| Double-click speed | 87–89 | no configuration change | Host-level in the captured vendor utility |
-| Key response | 90–92 | no configuration change | Host-level in the captured vendor utility; no firmware command identified |
+| Enhance pointer precision | 78–80 | no configuration change | Host-level in the captured vendor utility |
+| Scroll speed | 82–83, 85–86 | no configuration change | Host-level in the captured vendor utility |
+| Scroll one page | 84–87 | no configuration change | Host-level in the captured vendor utility |
+| Double-click speed | 88–90 | no configuration change | Host-level in the captured vendor utility |
+| Key response | 91–93 | no configuration change | Host-level in the captured vendor utility; no firmware command identified |
 | Lift-off / distance | none | none | Unknown |
 | Configuration read-back | none | — | Not available by protocol evidence |
 
-The “Mouse-page” results are negative evidence: captures 76–92 change the
+The “Mouse-page” results are negative evidence: captures 76–93 change the
 vendor application's move speed, pointer precision, scroll speed, scroll-one-
 page, double-click speed and key response while rewriting the identical
 configuration payload. Their KDE/KWin host equivalents and the lack of host
@@ -767,7 +767,7 @@ equivalents for key response, scroll-one-page and lift-off are covered in
    untouched.
 2. **Vendor-only commands.** A capture with `Distance` set to a non-zero value
    to establish when the vendor's `0x04`/`0x07` paths are used. Captures
-   59–62 already show high-DPI writes up to 24,000 without them, and 76–92
+   59–62 already show high-DPI writes up to 24,000 without them, and 76–93
    show the Mouse-page settings without them.
 3. **Vendor handshake step.** A capture of a vendor handshake containing
    `0x8b`, if that step is required by some firmware revisions.

@@ -172,7 +172,7 @@ type captureTx struct {
 }
 
 // splitTransactions splits the decoded stream at each 0x83 read request.
-// Almost every action capture contains one transaction; captures 19 and 80
+// Almost every action capture contains one transaction; captures 19 and 81
 // contain two. Keeping the unit explicit lets the tests prove that both
 // transactions are individually the documented vendor sequence.
 func splitTransactions(tx captureTx) []captureTx {
@@ -460,7 +460,7 @@ func TestCapture00IsEnumerationOnly(t *testing.T) {
 
 // TestAllCaptureTransactionsUseOnlyCapturedCommands iterates every supplied
 // USBPcap file. Every action capture must contain only the 15-command vendor
-// transaction, with the known two-transaction exceptions (19 and 80), and no
+// transaction, with the known two-transaction exceptions (19 and 81), and no
 // command identifier outside the captured allow-list. This is the automated
 // replacement for searching captures by hand for 0x04, 0x07 and 0x8b.
 func TestAllCaptureTransactionsUseOnlyCapturedCommands(t *testing.T) {
@@ -475,7 +475,7 @@ func TestAllCaptureTransactionsUseOnlyCapturedCommands(t *testing.T) {
 		tx := loadCaptureTx(t, name)
 		txs := splitTransactions(tx)
 		want := 1
-		if strings.HasPrefix(name, "19-") || strings.HasPrefix(name, "80-") {
+		if strings.HasPrefix(name, "19-") || strings.HasPrefix(name, "81-") {
 			want = 2
 		}
 		if len(txs) != want {
@@ -500,14 +500,14 @@ func TestAllCaptureTransactionsUseOnlyCapturedCommands(t *testing.T) {
 	}
 }
 
-// TestCaptures76To92DoNotChangeTheConfigurationPayload compares all vendor
-// Mouse-page captures with capture 76. Captures 76-92 cover move speed,
+// TestCaptures76To93DoNotChangeTheConfigurationPayload compares all vendor
+// Mouse-page captures with capture 76. Captures 76-93 cover move speed,
 // enhance-pointer-precision, reset/apply, scroll speed, scroll-one-page,
 // double-click speed and key response. None changes any feature report or
 // interrupt OUT byte: the vendor utility simply rewrites the full profile
 // configuration. These settings are therefore host/OS-level in the captured
 // utility, not firmware values, and no new vendor command is justified.
-func TestCaptures76To92DoNotChangeTheConfigurationPayload(t *testing.T) {
+func TestCaptures76To93DoNotChangeTheConfigurationPayload(t *testing.T) {
 	const baselineName = "76-mouse-move-speed-6-to-1[low].pcapng"
 	baselineTxs := splitTransactions(loadCaptureTx(t, baselineName))
 	if len(baselineTxs) != 1 {
@@ -516,7 +516,7 @@ func TestCaptures76To92DoNotChangeTheConfigurationPayload(t *testing.T) {
 	baseline := baselineTxs[0]
 	checked := 0
 	for _, name := range allCaptureFiles(t) {
-		if name[:2] < "76" || name[:2] > "92" {
+		if name[:2] < "76" || name[:2] > "93" {
 			continue
 		}
 		checked++
@@ -527,6 +527,6 @@ func TestCaptures76To92DoNotChangeTheConfigurationPayload(t *testing.T) {
 		}
 	}
 	if checked != 18 {
-		t.Fatalf("checked %d captures in the 76-92 range, want 18 (79 is missing and 78 appears three times)", checked)
+		t.Fatalf("checked %d captures in the 76-93 range, want 18", checked)
 	}
 }

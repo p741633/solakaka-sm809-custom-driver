@@ -61,7 +61,7 @@ GOCACHE="$(mktemp -d)" go test ./...
 | `web/` | Embedded UI: `index.html`, `app.js`, `keys.js`, `style.css`, icon and both mouse photographs. |
 | `packaging/` | Arch `PKGBUILD`, package build script, udev rule, install/remove scripts, desktop entry, icons and post-install message. |
 | `docs/` | User, build, architecture, protocol, hardware, GUI and test documentation (see [README.md](README.md)). |
-| `usbpcap/` | Official Windows driver USBPcap evidence (00–93; 79 missing, 78 appears three times) used by protocol tests and docs. |
+| `usbpcap/` | Official Windows driver USBPcap evidence (00–94, unique and sequential) used by protocol tests and docs. |
 | `third_party/webview_go/` | Vendored MIT WebKitGTK wrapper, patched for the `webkit2gtk-4.1` pkg-config name. |
 
 The embedded UI lives in `web/`. Its files are compiled into the binary by
@@ -191,7 +191,8 @@ record:
 
 1. **Capture the vendor traffic.** Record one labelled action per capture
    with USBPcap, including the full enumeration. Do not edit the original
-   capture files; keep them under `usbpcap/` with their original names.
+   capture contents; keep them under `usbpcap/`, preserving the sequential
+   numbering and descriptive suffixes described in the capture inventory.
 2. **Identify the target.** Locate the device by its `0x83` handshake or
    descriptor, not by a fixed USB address, because addresses change between
    sessions.

@@ -13,13 +13,14 @@
 > polling-rate, DPI and
 > lighting protocols; captures 59–75 add high-DPI writes up to 24000 DPI,
 > profile-switch transactions and the YO-YO/Marbles parameter evidence;
-> captures 76–92 change the vendor Mouse-page performance controls and add no
+> captures 76–93 change the vendor Mouse-page performance controls and add no
 > USB configuration field (they rewrite the same transaction). The
 > corresponding feature writes are implemented in this checkout but have not
 > been hardware-verified. The audit text below is retained as the earlier
 > pre-capture analysis. Its references to a Device page, DPI page or the old
 > tab layout describe the earlier UI, not the current
 > Profiles/Keys/Performance/Lighting interface.
+> Capture numbers in this archived note use the current 00–94 sequence.
 
 
 
@@ -162,7 +163,7 @@ The task splits this into several different kinds of setting:
 | Mouse movement speed | Operating system | Implemented as KDE/KWin per-device `pointerAcceleration`. It is not sensor DPI. |
 | Scroll speed | Operating system | Implemented as KDE/KWin per-device `scrollFactor` using Plasma's preset list. |
 | Double-click speed | Operating system (global) | Implemented as the global KDE `DoubleClickInterval` in `kdeglobals` (100–2000 ms). This is not firmware debounce. |
-| Debounce / key response | Mouse firmware | No command. Captures 90–92 change the vendor Key Response with no USB payload change, so it is host-level in the captured utility. Per-button rapid-fire interval/count exists in the button table and is not a global debounce setting. |
+| Debounce / key response | Mouse firmware | No command. Captures 91–93 change the vendor Key Response with no USB payload change, so it is host-level in the captured utility. Per-button rapid-fire interval/count exists in the button table and is not a global debounce setting. |
 
 The new OS path is:
 

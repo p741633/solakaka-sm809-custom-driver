@@ -215,7 +215,7 @@ The **Performance** page separates two levels:
   configuration files. They persist in KDE configuration, apply to the device
   while KWin owns it, and are **not stored on the mouse**.
 
-Captures 76–92 show that the vendor utility's move speed, enhance pointer
+Captures 76–93 show that the vendor utility's move speed, enhance pointer
 precision, scroll speed, scroll-one-page, double-click speed and key response
 controls do not change the USB configuration payload. This application
 provides host equivalents where a KDE/KWin API exists: pointer acceleration,
