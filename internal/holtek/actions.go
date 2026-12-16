@@ -34,7 +34,7 @@ const (
 
 // targetVerifiedCodes records assignments whose label/effect was linked to a
 // concrete USB capture of the SM809 Wired. The per-button captures are in
-// ./usbpcap and the frame references are in docs/PROTOCOL_CAPTURES.md.
+// ./usbpcap and the frame references are in docs/usb-protocol/captures.md.
 var targetVerifiedCodes = map[Entry]string{
 	LeftClick:                evidenceTargetTable,
 	RightClick:               evidenceTargetTable,

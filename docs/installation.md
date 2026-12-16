@@ -2,8 +2,8 @@
 
 This guide covers installing and running the application on Arch Linux and
 setting up access to the mouse. Build instructions, dependency details and
-build options are in [BUILD.md](BUILD.md). Common problems are covered in
-[TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+build options are in [build.md](build.md). Common problems are covered in
+[troubleshooting.md](troubleshooting.md).
 
 ## Supported system and device
 
@@ -21,10 +21,11 @@ build options are in [BUILD.md](BUILD.md). Common problems are covered in
 
 - GTK 3, WebKitGTK 4.1 and glibc are required for the native window.
 - `notify-send` from `libnotify` provides best-effort desktop notifications.
-  The application still runs without it, but no notification is shown.
-- `kdialog` provides optional native KDE save/open dialogs. Without it the UI
-  falls back to the browser file picker. On current Arch packaging `kdialog`
-  is provided by the separate `kdialog` package; it is not part of
+  The application still runs without it, but no notification is shown. The
+  Arch package currently lists `libnotify` as a dependency.
+- `kdialog` provides optional native KDE save/open dialogs in the native
+  window. Without it the UI falls back to the browser file picker. On current
+  Arch packaging `kdialog` is its own package; it is not part of
   `kde-cli-tools`.
 - `kreadconfig6` and `kwriteconfig6` from `kconfig` are needed to read and
   write the global KDE double-click interval.
@@ -42,7 +43,7 @@ dependencies.
 ### Arch package from this checkout
 
 `./packaging/build-package.sh` builds a local package from the checkout. It
-requires `makepkg` and the build dependencies listed in [BUILD.md](BUILD.md).
+requires `makepkg` and the build dependencies listed in [build.md](build.md).
 It creates a source archive, runs `makepkg` in a temporary directory, and
 copies the result to `dist/`:
 
@@ -68,7 +69,7 @@ local checkout build uses `SKIP` because the archive is created at build time.
 
 ### Source build
 
-Build the executable as described in [BUILD.md](BUILD.md), then install the
+Build the executable as described in [build.md](build.md), then install the
 udev rule once and run the application as your normal desktop user:
 
 ```bash
@@ -163,11 +164,11 @@ instead of opening another writer.
 
 The main pages are **Profiles**, **Keys**, **Performance** and **Lighting**.
 **Save** stores the active profile locally. **Apply to mouse** is the explicit
-action that sends the selected page's settings to the mouse. A successful
-API result is labelled **transfer completed — unverified** and the UI reports
-only that the settings were sent, because the firmware has no configuration
-read-back. The **Device** dialog is opened from the header indicator and can
-refresh the device list or retry verification.
+action that sends the selected page's settings to the mouse. A successful API
+result has state `unverified` and outcome `transfer-complete-unverified`; the
+UI reports only that the settings were sent, because no configuration
+read-back command is known. The **Device** dialog is opened from the header
+indicator and can refresh the device list or retry verification.
 
 Useful flags:
 
@@ -223,6 +224,7 @@ Profiles, backups and the app-side write journal use versioned schemas. A
 future store-schema change must migrate explicitly; this build rejects an
 unknown schema version instead of overwriting it. Keep
 `~/.local/share/solakaka-sm809/` backups when the mouse configuration matters.
+Profile import/export is described in [gui/README.md](gui/README.md).
 
 ## Uninstall
 
@@ -283,7 +285,7 @@ not a device read-back and is never presented as the mouse's current state.
 
 ## Package file list
 
-The package installs documentation under
+The package installs the top-level README and the `docs/` tree under
 `/usr/share/doc/solakaka-sm809/`, licences under
 `/usr/share/licenses/solakaka-sm809/`, the udev rule under
 `/usr/lib/udev/rules.d/`, and the desktop entry under
@@ -291,8 +293,9 @@ The package installs documentation under
 
 ## See also
 
-- [BUILD.md](BUILD.md) — building from source and build options.
-- [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — common problems and diagnostics.
-- [KDE_WAYLAND.md](KDE_WAYLAND.md) — KDE Plasma and Wayland integration.
-- [HARDWARE_SUPPORT.md](HARDWARE_SUPPORT.md) — what is implemented and
+- [build.md](build.md) — building from source and build options.
+- [troubleshooting.md](troubleshooting.md) — common problems and diagnostics.
+- [gui/README.md](gui/README.md) — interface, KDE Plasma and Wayland
+  integration.
+- [hardware/README.md](hardware/README.md) — what is implemented and
   verified.

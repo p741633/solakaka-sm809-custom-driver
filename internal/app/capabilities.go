@@ -47,7 +47,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   true,
 			Status:             CapHardwareVerified,
-			Note:               "The gate checks the interface layout and the exact 28-byte interface-2 report descriptor through USBFS before enabling a write. The target's descriptor was read and matched byte-for-byte (docs/PROTOCOL_HOLTEK.md).",
+			Note:               "The gate checks the interface layout and the exact 28-byte interface-2 report descriptor through USBFS before enabling a write. The target's descriptor was read and matched byte-for-byte (docs/usb-protocol/README.md).",
 		},
 		{
 			Feature:            "Firmware cipher key / read handshake",
@@ -65,7 +65,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   false,
 			Status:             CapImplementedNotVerified,
-			Note:               "Per-button captures map the vendor driver's physical buttons to the 16 table slots: slots 1-5 are buttons 12-16, slots 6-11 are buttons 1-6, slot 12 is button 9, slots 13-14 are buttons 7-8, slots 15-16 are buttons 10-11. The UI shows both the physical button and the protocol slot.",
+			Note:               "Per-button captures map the vendor driver's physical buttons to the 16 table slots: slots 1-5 are buttons 12-16, slots 6-11 are buttons 1-6, slot 12 is button 9, slots 13-14 are buttons 7-8, slots 15-16 are buttons 10-11. The UI shows the physical button number; the protocol slot is internal.",
 		},
 		{
 			Feature:            "Button mapping",
@@ -74,7 +74,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   false,
 			Status:             CapImplementedNotVerified,
-			Note:               "64-byte table, 0x12 header, two 32-byte output reports and 0x08 commit, with the target key and the observed 0x83/0x03 handshake. The vendor driver writes four 0x12 blocks; this application writes only the selected block so the other three are not overwritten. The firmware has no table read-back, so a write result is reported as transfer complete but unverified. Forward/back codes and many button actions were verified from the target captures.",
+			Note:               "64-byte table, 0x12 header, two 32-byte output reports and 0x08 commit, with the target key and the observed 0x83/0x03 handshake. The vendor driver writes four 0x12 blocks; this application writes only the active block (block 1) so the other three are not overwritten. No table read-back command is known, so a write result is reported as transfer complete but unverified. Forward/back codes and many button actions were verified from the target captures.",
 		},
 		{
 			Feature:            "DPI",
@@ -155,7 +155,7 @@ func Capabilities() []Capability {
 			Implemented:        true,
 			HardwareVerified:   false,
 			Status:             CapImplementedNotVerified,
-			Note:               "Implemented as a KDE/KWin per-device scrollFactor OS setting using Plasma's preset values. Captures 81-82, 84 and 86 change the vendor scroll speed and send the unchanged full configuration transaction, so this is a host setting, not a mouse firmware command and not stored on the mouse.",
+			Note:               "Implemented as a KDE/KWin per-device scrollFactor OS setting using Plasma's preset values. Captures 81-82 and 84-85 change the vendor scroll speed and send the unchanged full configuration transaction, so this is a host setting, not a mouse firmware command and not stored on the mouse.",
 		},
 		{
 			Feature:            "Double Click Speed",
@@ -200,7 +200,7 @@ func Capabilities() []Capability {
 			Implemented:        false,
 			HardwareVerified:   false,
 			Status:             CapUnknown,
-			Note:               "No capture changes the vendor Distance setting. The vendor application's separate 0x04 routine is gated by Distance and no 0x04 command appears in captures 00-92, so no lift-off value or command is implemented.",
+			Note:               "No capture changes the vendor Distance setting. The vendor application's separate 0x04 routine is gated by Distance and no 0x04 command appears in captures 00-93, so no lift-off value or command is implemented.",
 		},
 		{
 			Feature:            "32,000 DPI",

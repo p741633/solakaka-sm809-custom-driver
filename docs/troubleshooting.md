@@ -38,7 +38,7 @@ sudo pacman -S --needed go gcc pkgconf gtk3 webkit2gtk-4.1
 pkg-config --modversion gtk+-3.0 webkit2gtk-4.1
 ```
 
-See [BUILD.md](BUILD.md) for the full dependency list.
+See [build.md](build.md) for the full dependency list.
 
 ### cgo is disabled
 
@@ -120,7 +120,7 @@ Check the session with:
 echo "$XDG_SESSION_TYPE $WAYLAND_DISPLAY $XDG_RUNTIME_DIR"
 ```
 
-See [KDE_WAYLAND.md](KDE_WAYLAND.md) for the KDE/Wayland behavior.
+See [gui/README.md](gui/README.md) for the KDE/Wayland behaviour.
 
 ### The application says it is already running
 
@@ -229,13 +229,13 @@ sure an active profile exists and that the page has valid values.
 
 ### The result is unverified
 
-This is expected and intentional. The firmware has no configuration read-back.
-The API labels a completed transfer **transfer completed — unverified**, and
-the UI reports only that the settings were sent. The application can prove
-that the USB transfer sequence completed; it cannot prove that the mouse
-accepted or persisted the value. See
-[HARDWARE_SUPPORT.md](HARDWARE_SUPPORT.md) and
-[usb-protocol.md](usb-protocol.md).
+This is expected and intentional. No configuration read-back command is
+known. The API returns state `unverified` and outcome
+`transfer-complete-unverified`; the UI reports only that the settings were
+sent. The application can prove that the USB transfer sequence completed; it
+cannot prove that the mouse accepted or persisted the value. See
+[hardware/README.md](hardware/README.md) and
+[usb-protocol/README.md](usb-protocol/README.md).
 
 ### A write failed during a USB transfer
 
@@ -249,7 +249,7 @@ A failed minimal feature write is not proof that the mouse is broken. The
 vendor driver always writes the complete configuration, while this application
 sends only the selected feature's blocks plus the commit. That reduced
 transaction is not hardware-verified; see
-[HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).
+[hardware/verification.md](hardware/verification.md).
 
 ### Settings do not appear to change
 
@@ -258,8 +258,8 @@ verified on physical hardware. There is no read-back with which to show the
 mouse's current values. Confirm that the page's **Apply to mouse** action was
 used (not only **Save**), check the log for the USB transfer result, and use
 the controlled procedure in
-[HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md) to record physical
-behavior. Key response, lift-off/distance, 32,000 DPI, scroll-one-page and
+[hardware/verification.md](hardware/verification.md) to record physical
+behaviour. Key response, lift-off/distance, 32,000 DPI, scroll-one-page and
 hardware macros are not implemented.
 
 ## KDE and desktop integration problems
@@ -282,13 +282,13 @@ sudo pacman -S --needed kconfig
 ```
 
 These are host KDE settings. They are not mouse firmware and are not stored in
-the application's profiles. See [KDE_WAYLAND.md](KDE_WAYLAND.md).
+the application's profiles. See [gui/README.md](gui/README.md).
 
 ### Native file dialogs do not appear
 
 The application uses `kdialog` for native save/open dialogs when it is
 available and otherwise falls back to the browser's file input/download
-behavior. On current Arch packaging, install the separate package:
+behaviour. On current Arch packaging, install the separate package:
 
 ```bash
 sudo pacman -S --needed kdialog
@@ -304,7 +304,7 @@ missing notification never changes the USB transfer result.
 
 Open the settings button in the header and choose **Match system**, **Dark** or
 **Light**. The theme preference is stored in the application store. See
-[KDE_WAYLAND.md](KDE_WAYLAND.md).
+[gui/README.md](gui/README.md).
 
 ## Logs and reports
 

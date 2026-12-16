@@ -1,10 +1,11 @@
 # Phase 1 — repository and protocol analysis
 
-> **Later update (2026-12-15):** this earlier repository/GUI analysis is
-> retained for its architecture and Windows-dependency findings. For current
-> protocol facts see [PROTOCOL_CAPTURES.md](PROTOCOL_CAPTURES.md) and
-> [PROTOCOL_HOLTEK.md](PROTOCOL_HOLTEK.md); the protocol recovered from
-> captures 19–92 is in [usb-protocol.md](usb-protocol.md). In particular the
+> **Historical record.** This earlier repository/GUI analysis is retained for
+> its architecture and Windows-dependency findings. It has been archived
+> under `reference/history/`; links point to the current documents. For
+> current protocol facts see
+> [capture evidence](../../usb-protocol/captures.md) and
+> [the protocol record](../../usb-protocol/README.md). In particular the
 > target key is `FB1570` and the 0x83/GET_REPORT/0x03 handshake is captured.
 > Statements below that refer to `FB1313` describe the state before the
 > 2026-12-15 capture analysis. The repository layout below is the original
@@ -17,8 +18,8 @@ Date: 2026-12-15
 > Later update (2026-12-15): this file records the initial repository and
 > permission state. After the udev rule was installed, a later audit read the
 > actual interface-2 report descriptor and performed read-only GET_REPORT
-> requests. See [HARDWARE_INVESTIGATION.md](HARDWARE_INVESTIGATION.md) and
-> [FEATURE_AUDIT.md](FEATURE_AUDIT.md). No configuration write was attempted.
+> requests. See [hardware verification](../../hardware/verification.md) and
+> [the feature audit](feature-audit.md). No configuration write was attempted.
 
 Development host: Arch Linux (CachyOS kernel `7.3.8-1-cachyos`), KDE Plasma
 `6.8.4`, Wayland session, Go `1.24.6` (local toolchain), GCC, Gtk 3.24.52,
@@ -32,7 +33,7 @@ application code was written:
   communication reference.
 
 Both are MIT licensed. Their licences and origins are preserved in
-[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
+[`THIRD_PARTY_NOTICES.md`](../../../THIRD_PARTY_NOTICES.md).
 
 ## 1. SM809-Control
 
@@ -225,7 +226,7 @@ installed found the device at `/dev/bus/usb/002/009` with a `uaccess` ACL.
 The interface-2 descriptor was read and matched, and a read-only GET_REPORT
 was performed. The configuration-write path was still not exercised. The
 current state is recorded in
-[HARDWARE_INVESTIGATION.md](HARDWARE_INVESTIGATION.md).
+[hardware verification](../../hardware/verification.md).
 
 ## 4. Hardware capability analysis for this port
 

@@ -11,7 +11,7 @@ license=('MIT')
 depends=('gtk3' 'webkit2gtk-4.1' 'libnotify')
 makedepends=('go' 'gcc' 'pkgconf')
 optdepends=(
-  'kde-cli-tools: native KDE save/open dialogs through kdialog'
+  'kdialog: native KDE save/open dialogs'
   'kconfig: kreadconfig6/kwriteconfig6 for the KDE double-click interval'
 )
 source=("$pkgname-$pkgver.tar.gz")
@@ -46,10 +46,8 @@ package() {
 
   # Preserve the docs tree so README/docs/screenshot links work inside the
   # installed documentation.
-  install -d "$pkgdir/usr/share/doc/$pkgname/docs/screenshots"
   install -m644 README.md LICENSE THIRD_PARTY_NOTICES.md \
     "$pkgdir/usr/share/doc/$pkgname/"
-  install -m644 docs/*.md "$pkgdir/usr/share/doc/$pkgname/docs/"
-  install -m644 docs/screenshots/*.png \
-    "$pkgdir/usr/share/doc/$pkgname/docs/screenshots/"
+  install -d "$pkgdir/usr/share/doc/$pkgname/docs"
+  cp -r docs/. "$pkgdir/usr/share/doc/$pkgname/docs/"
 }

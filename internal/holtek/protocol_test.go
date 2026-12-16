@@ -160,7 +160,7 @@ func TestCommandHeaderAndCommit(t *testing.T) {
 }
 
 // TestUncapturedVendorCommandsAreBlocked enforces the protocol allow-list.
-// Captures 00-92 contain no 0x04, 0x07 or 0x8b command identifier. The vendor
+// Captures 00-93 contain no 0x04, 0x07 or 0x8b command identifier. The vendor
 // application uses those identifiers in code paths that the captured
 // installation never exercised, so they must not be constructible here.
 func TestUncapturedVendorCommandsAreBlocked(t *testing.T) {

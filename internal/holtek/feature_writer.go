@@ -121,7 +121,7 @@ func WritePollingRate(ctx context.Context, t Transport, hz int, delay time.Durat
 // 0x02 prefix and the still-uncaptured high-range mask command (0x07) are not
 // sent; captures 59-62 show that the official driver writes the full DPI
 // range through this command alone, so the encoder covers 100..24000. See
-// docs/usb-protocol.md.
+// docs/usb-protocol/README.md.
 func WriteDPIConfig(ctx context.Context, t Transport, cfg DPIConfig, delay time.Duration) error {
 	steps, err := DPISteps(cfg)
 	if err != nil {

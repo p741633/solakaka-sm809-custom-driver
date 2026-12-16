@@ -26,7 +26,7 @@ var (
 	// reference. The official SM809 Wired Windows driver captures label
 	// physical button 4 ("forward") with the untouched table value 01 00 f4
 	// and physical button 9 ("backward") with 01 00 f3; see
-	// docs/PROTOCOL_CAPTURES.md, captures 04/05 and the untouched block.
+	// docs/usb-protocol/captures.md, captures 04/05 and the untouched block.
 	Forward      = Entry{0x01, 0x00, 0xf4, 0x00}
 	Back         = Entry{0x01, 0x00, 0xf3, 0x00}
 	ScrollUp     = Entry{0x04, 0x00, 0x01, 0x00}

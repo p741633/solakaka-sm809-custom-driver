@@ -1448,7 +1448,7 @@ function performanceOSHTML() {
   const naturalDisabled = d.supportsNaturalScroll ? '' : 'disabled';
   const dcDisabled = dc.available ? '' : 'disabled';
   let html = `<section class="panel pointer-panel">
-    <div class="panel-head"><div><h2>Pointer</h2><p class="hint">Applied in KDE Plasma, not stored on the mouse. Captures 76–89 show the vendor Mouse-page settings produce no USB configuration change.</p></div></div>
+    <div class="panel-head"><div><h2>Pointer</h2><p class="hint">Applied in KDE Plasma, not stored on the mouse. Captures 76–92 show the vendor Mouse-page settings produce no USB configuration change.</p></div></div>
     <div class="setting">
       <div class="setting-head"><span>Mouse move speed</span><output id="osAccelValue">${esc(osAccelerationText(d.pointerAcceleration))}</output></div>
       <input type="range" id="osAccel" min="${esc(os.pointerAccelerationMin)}" max="${esc(os.pointerAccelerationMax)}" step="0.01" value="${Number(d.pointerAcceleration || 0).toFixed(2)}" ${accelDisabled} aria-label="Mouse move speed">

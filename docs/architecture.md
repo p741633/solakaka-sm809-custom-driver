@@ -2,8 +2,8 @@
 
 This document describes how the application is structured and how a
 configuration operation moves from the UI to the mouse. The protocol itself is
-documented in [usb-protocol.md](usb-protocol.md) and
-[PROTOCOL_HOLTEK.md](PROTOCOL_HOLTEK.md).
+documented in [usb-protocol/README.md](usb-protocol/README.md) and the capture
+evidence in [usb-protocol/captures.md](usb-protocol/captures.md).
 
 ## Overview
 
@@ -48,10 +48,11 @@ package; there is no external web server, browser tab or WebView2 runtime.
 
 The entry point is `cmd/solakaka-sm809/main.go`:
 
-1. Parse flags and print the usage text.
-2. On X11/XWayland without a usable Wayland socket, set
+1. Parse flags and handle `--version` and usage errors.
+2. On X11/XWayland (including when `GDK_BACKEND=x11` or the session reports
+   X11), or when no usable Wayland socket exists, set
    `WEBKIT_DISABLE_DMABUF_RENDERER=1` before WebKit starts. A working Wayland
-   session is left untouched.
+   session without an X11 override is left untouched.
 3. Resolve XDG paths and create the config, state, data and backup directories
    with user-private permissions.
 4. Create the structured logger.
@@ -97,7 +98,8 @@ configuration and HID descriptors. `internal/device` filters the result to
 `04d9:a09f`. The manager:
 
 - selects the only device automatically when exactly one target is present;
-- requires an explicit selection when several target devices are present;
+- never guesses a new selection when several target devices are present, and
+  keeps a previously selected device only while it is still present;
 - clears verification and selection on disconnect;
 - rescans every two seconds (the hotplug mechanism, without a libudev
   dependency); and
@@ -154,11 +156,11 @@ two 32-byte interrupt OUT transfers
 ```
 
 The target key is tried first; the Argus reference key is an explicit fallback
-only if the read handshake proves that the device accepts it. The unknown
-`0x02`, `0x01`, `0x0b`, `0x0c`, `0x0d`, `0x10` and `0x11` commands and the
-other `0x12` blocks are not sent by this path. On success the app records the
-table it sent in its own journal; the result remains **transfer completed —
-unverified**.
+only if the read handshake proves that the device accepts it. The other
+configuration commands (`0x02`, `0x01`, `0x0b`, `0x0c`, `0x0d`, `0x10`, `0x11`)
+and the other `0x12` blocks are not sent by this path; only the role of `0x02`
+remains unconfirmed. On success the app records the table it sent in its own
+journal; the result remains unverified.
 
 ### DPI
 
@@ -188,8 +190,9 @@ own handshake and commit.
 
 The **Lighting** page writes the handshake, `0x0c <R G B>`, `0x0d
 <mode> <param1> <param2>` and the `0x08` commit. It does not rewrite the
-`0x10` index-0 cycle palette or the DPI colour block. Only the controls used
-by the selected mode are sent.
+`0x10` index-0 cycle palette or the DPI colour block. The fixed-colour command
+is always sent; the `0x0d` command sends only the parameters defined for the
+selected mode.
 
 ### Feature-only transactions
 
@@ -198,7 +201,7 @@ the DPI table, the polling rate, the lighting commands and the `0x02` prefix
 on every action. This application sends only the blocks belonging to the
 selected feature and the commit. That reduced transaction is covered by
 protocol and mock tests but is not present in any capture and is not
-hardware-verified. See [usb-protocol.md](usb-protocol.md).
+hardware-verified. See [usb-protocol/README.md](usb-protocol/README.md).
 
 ### KDE/KWin host settings
 
@@ -214,7 +217,7 @@ The **Performance** page's Pointer panel is a separate path:
 Values are validated, and every changed property is read back before the API
 reports success. These settings are not mouse firmware and are not stored in
 the application's profiles. Their relationships to the vendor Mouse-page
-captures are documented in [KDE_WAYLAND.md](KDE_WAYLAND.md).
+captures are documented in [gui/README.md](gui/README.md).
 
 ## Data model and storage
 
@@ -242,15 +245,16 @@ state view includes a comparison of the active profile with the last app
 write; that comparison is app-side only.
 
 Paths follow the XDG base-directory specification; the defaults are listed in
-[INSTALLATION.md](INSTALLATION.md).
+[installation.md](installation.md).
 
 ## API and UI
 
-The server listens only on `127.0.0.1` and requires a random 16-byte
-(128-bit) token generated at startup. The token is passed to the webview in
+The server listens only on `127.0.0.1`. Its API requires a random 16-byte
+(128-bit) token generated at startup; the token is passed to the webview in
 the initial URL and accepted as the `X-Token` header or the `t` query
-parameter. Logs do not contain it. Static assets are served from the embedded
-filesystem with `no-store` and other basic security headers.
+parameter. Static assets do not require the token, but are reachable only on
+the loopback listener. Logs do not contain the token. Static assets are served
+from the embedded filesystem with `no-store` and other basic security headers.
 
 The API provides:
 
@@ -275,16 +279,16 @@ page. The Device dialog shows a simplified connection state, device selection,
 refresh and retry; detailed compatibility checks are available in
 `--diagnostics` and the API.
 
-`--serve` exposes the same UI without the native window. The token must still
-be supplied. `--debug-webview` enables WebKit developer extras for
-development.
+`--serve` exposes the same UI without the native window. API calls still need
+the token from the printed URL. `--debug-webview` enables WebKit developer
+extras for development.
 
 ## Desktop and platform integration
 
 - GTK 3 and WebKitGTK 4.1 provide the native window. The webview is created
   only after the loopback server exists.
 - The theme preference (`system`, `dark`, `light`) is stored in the app store
-  and applied through WebKit's color scheme, with explicit manual choices.
+  and applied through WebKit's colour scheme, with explicit manual choices.
 - KDE/KWin settings are described above. KDE notifications use `notify-send`;
   native save/open dialogs use `kdialog` when available and fall back to the
   browser file picker.
@@ -292,7 +296,7 @@ development.
   store and device simultaneously.
 - Logs are structured text at info level, with error records mirrored to
   `errors.log`; files rotate at the next start when they reach 5 MiB.
-- See [KDE_WAYLAND.md](KDE_WAYLAND.md) for desktop behavior and the Wayland
+- See [gui/README.md](gui/README.md) for desktop behaviour and the Wayland
   and X11 rendering details.
 
 ## Security boundaries and known constraints
@@ -308,11 +312,12 @@ development.
 - Writes require an explicit acknowledgement, the active profile and an open
   write gate. Startup, scanning, verification and profile selection never
   write configuration.
-- There is no configuration read-back, so firmware writes are always reported
-  as unverified. Onboard profile switching, factory reset, hardware macros,
-  32,000 DPI, key response, scroll-one-page and lift-off/distance are not
-  implemented or not supported.
+- No configuration read-back command has been identified, so firmware writes
+  are reported as unverified. Onboard profile switching, factory reset,
+  hardware macros, 32,000 DPI, key response, scroll-one-page and
+  lift-off/distance are not implemented or not supported by the available
+  evidence.
 - The reduced feature-only write transaction and high-DPI value interpretation
   have not been physically verified. The unresolved protocol questions are
-  listed in [usb-protocol.md](usb-protocol.md) and
-  [HARDWARE_VERIFICATION.md](HARDWARE_VERIFICATION.md).
+  listed in [usb-protocol/README.md](usb-protocol/README.md) and
+  [hardware/verification.md](hardware/verification.md).
