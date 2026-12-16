@@ -49,7 +49,7 @@ copies the result to `dist/`:
 
 ```bash
 ./packaging/build-package.sh
-sudo pacman -U dist/solakaka-sm809-0.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U dist/solakaka-sm809-1.0.7-1-x86_64.pkg.tar.zst
 ```
 
 The exact package filename depends on the version and architecture; install
@@ -262,15 +262,15 @@ which this application cannot read or restore.
 The application follows the XDG base-directory variables. With a standard
 desktop environment the defaults are:
 
-| Purpose | Default |
-|---|---|
-| Versioned profile/settings store | `~/.config/solakaka-sm809/store.json` |
-| Logs | `~/.local/state/solakaka-sm809/app.log` |
-| Error-only log | `~/.local/state/solakaka-sm809/errors.log` |
-| App-side last-written journal | `~/.local/state/solakaka-sm809/last-written.json` |
-| Full-store backups | `~/.local/share/solakaka-sm809/backups/` |
-| Single-instance lock | `$XDG_RUNTIME_DIR/solakaka-sm809.lock` (fallback: state directory) |
-| Per-user launcher (source install) | `~/.local/share/applications/solakaka-sm809.desktop` |
+| Purpose                            | Default                                                            |
+| ---------------------------------- | ------------------------------------------------------------------ |
+| Versioned profile/settings store   | `~/.config/solakaka-sm809/store.json`                              |
+| Logs                               | `~/.local/state/solakaka-sm809/app.log`                            |
+| Error-only log                     | `~/.local/state/solakaka-sm809/errors.log`                         |
+| App-side last-written journal      | `~/.local/state/solakaka-sm809/last-written.json`                  |
+| Full-store backups                 | `~/.local/share/solakaka-sm809/backups/`                           |
+| Single-instance lock               | `$XDG_RUNTIME_DIR/solakaka-sm809.lock` (fallback: state directory) |
+| Per-user launcher (source install) | `~/.local/share/applications/solakaka-sm809.desktop`               |
 
 The store has `schemaVersion: 1`. Profiles include the active `buttons` table,
 the `performance` settings (polling rate and DPI) and the `lighting`

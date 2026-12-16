@@ -94,7 +94,7 @@ reproducible-build and version-injection flags:
 
 ```bash
 CGO_ENABLED=1 go build -trimpath -buildvcs=false \
-  -ldflags "-s -w -X main.version=0.1.0" \
+  -ldflags "-s -w -X main.version=1.0.7" \
   -o solakaka-sm809 ./cmd/solakaka-sm809
 ```
 
@@ -147,7 +147,7 @@ The script:
 
 ```bash
 ./packaging/build-package.sh
-sudo pacman -U dist/solakaka-sm809-0.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U dist/solakaka-sm809-1.0.7-1-x86_64.pkg.tar.zst
 ```
 
 The generated filename depends on the version and architecture. For a
