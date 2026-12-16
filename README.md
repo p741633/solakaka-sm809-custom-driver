@@ -14,6 +14,9 @@ served by an embedded, token-protected local API.
 |---|---|
 | ![Keys page in the dark theme](docs/screenshots/buttons-dark.png) | ![Keys page in the light theme](docs/screenshots/buttons-light.png) |
 
+The dark-theme screenshot uses the theme-matched mouse photograph
+[`web/assets/sm809-mouse-dark.jpg`](web/assets/sm809-mouse-dark.jpg).
+
 ## Project overview
 
 The application configures the mouse's button table, DPI stages, polling rate
