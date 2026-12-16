@@ -49,8 +49,12 @@ const KEY_GROUPS = () => [
   [L('Цифровой блок', 'Numpad'), [83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99]],
 ];
 // Physical SM809 mouse photograph embedded with the UI. Keep this local asset
-// instead of loading the product image from the network at runtime.
+// instead of loading the product image from the network at runtime. The light
+// theme uses the white-background photograph and the dark theme uses the
+// matching black-background variant; both files have the same 1600×1600
+// framing, so the button marker coordinates apply to either one.
 const SM809_MOUSE_PHOTO = 'assets/sm809-mouse.jpg';
+const SM809_MOUSE_PHOTO_DARK = 'assets/sm809-mouse-dark.jpg';
 
 // Physical button number -> marker position in percent of the original
 // 1600x1600 photograph (x across, y down). Buttons 1-9 are the thumb-panel

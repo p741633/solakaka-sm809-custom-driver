@@ -110,11 +110,30 @@ function icon(name, cls = '') {
 }
 
 function themeSetting() { return themeSettingValue; }
+// Both mouse photographs share the same framing; only the backdrop follows
+// the theme. Keep using the single mouse component and swap its source when
+// the theme changes, including when the system preference changes.
+function mousePhotoForTheme() {
+  return document.documentElement.dataset.theme === 'light' ? SM809_MOUSE_PHOTO : SM809_MOUSE_PHOTO_DARK;
+}
+function syncMousePhoto() {
+  const src = mousePhotoForTheme();
+  document.querySelectorAll('img.mouse-photo').forEach(img => {
+    if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+  });
+}
+function preloadMousePhotos() {
+  for (const src of [SM809_MOUSE_PHOTO, SM809_MOUSE_PHOTO_DARK]) {
+    const img = new Image();
+    img.src = src;
+  }
+}
 function applyThemeSetting() {
   const setting = themeSetting();
   const light = setting === 'light' || (setting === 'system' && window.matchMedia &&
     window.matchMedia('(prefers-color-scheme: light)').matches);
   document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  syncMousePhoto();
 }
 if (window.matchMedia) {
   const mq = window.matchMedia('(prefers-color-scheme: light)');
@@ -1178,6 +1197,7 @@ function viewKeys(v) {
     <section class="panel assign-panel" id="assignPanel"></section>
   </div>`;
 
+  syncMousePhoto();
   v.querySelectorAll('[data-slot]').forEach(el => {
     el.onclick = () => selectSlot(+el.dataset.slot);
   });
@@ -1311,7 +1331,7 @@ function renderSlotEditor(box) {
     let mods = isKey ? e[1] : 0;
     let key = isKey ? e[2] : 0;
     body.innerHTML = `<p class="hint">Choose a key and any modifiers you want held with it.</p>
-      <div class="mod-row">${['Ctrl', 'Shift', 'Alt', 'Win'].map((m, k) => `<label class="check"><input type="checkbox" data-mod="${1 << k}" ${mods & (1 << k) ? 'checked' : ''}>${m}</label>`).join('')}</div>
+      <div class="mod-row">${['Ctrl', 'Shift', 'Alt', 'Win'].map((m, k) => `<label class="check"><input type="checkbox" data-mod="${1 << k}" ${mods & (1 << k) ? 'checked' : ''}><span>${m}</span></label>`).join('')}</div>
       <div class="keyboard-row">
         <select id="keySelect" aria-label="Key"><option value="0">Choose a key</option>${keyOptions()}</select>
         <button type="button" class="primary" id="keyAssign">Assign</button>
@@ -1345,8 +1365,8 @@ function renderSlotEditor(box) {
     const interval = isRF ? e[2] : 5;
     const count = isRF ? e[3] : 0;
     body.innerHTML = `<p class="hint">Repeats the click while the button is held. Set clicks to 0 to repeat until release.</p>
-      <div class="form-row">
-        <label class="field"><span>Interval</span><input type="number" id="rfInterval" min="1" max="255" value="${interval}"><span class="unit">ms</span></label>
+      <div class="form-row rapidfire-row">
+        <label class="field"><span>Interval</span><span class="input-row"><input type="number" id="rfInterval" min="1" max="255" value="${interval}"><span class="unit">ms</span></span></label>
         <label class="field"><span>Clicks</span><input type="number" id="rfCount" min="0" max="255" value="${count}"></label>
       </div>
       <div class="row-actions"><button type="button" class="primary" id="rfAssign">Assign</button></div>
@@ -1738,6 +1758,7 @@ async function pollState() {
 
 (async function boot() {
   applyThemeSetting();
+  preloadMousePhotos();
   try {
     await reloadAll(true);
     pollState();
