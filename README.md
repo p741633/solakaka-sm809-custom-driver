@@ -66,7 +66,9 @@ UI reports only that the settings were sent. See the
   mouse is preserved and is not rewritten.
 - **Profiles.** Local profiles with create, rename, duplicate, delete, reset,
   import/export and switching. Profiles are saved atomically, full-store
-  backups are kept, and older two-layer profiles are migrated on load.
+  backups are kept, and older two-layer profiles are migrated on load. The
+  profile selector in the shared header switches the active profile from any
+  page without sending a configuration write to the mouse.
 - **KDE integration.** Native WebKitGTK window, system dark/light theme
   following, desktop notifications, optional `kdialog` file dialogs and
   KWin/KConfig pointer settings.

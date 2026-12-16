@@ -113,3 +113,52 @@ func TestEmbeddedKeysMousePhotoAndMarkerMapping(t *testing.T) {
 		}
 	}
 }
+
+// The profile selector is part of the shared header, not of an individual
+// page. It must be rendered by the UI script and switch profiles through the
+// same single active-profile state used by the Profiles page.
+func TestEmbeddedUIHasGlobalProfileSelector(t *testing.T) {
+	index, err := Files.ReadFile("index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := string(index)
+	header := strings.Index(idx, `<header id="top">`)
+	layout := strings.Index(idx, `<div class="layout">`)
+	button := strings.Index(idx, `id="profileBtn"`)
+	if header < 0 || layout < 0 || button < 0 || button < header || button > layout {
+		t.Fatal("the profile selector is not in the shared header before the page layout")
+	}
+	for _, required := range []string{`aria-haspopup="menu"`, `aria-expanded="false"`} {
+		if !strings.Contains(idx, required) {
+			t.Errorf("header profile button is missing %q", required)
+		}
+	}
+
+	app, err := Files.ReadFile("app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(app)
+	for _, required := range []string{
+		"function openProfileMenu",
+		"function switchProfile",
+		"data-profile-option",
+		"Manage profiles",
+		"switchRequestPending",
+		"switchingProfile",
+		"busyNow",
+	} {
+		if !strings.Contains(js, required) {
+			t.Errorf("global profile selector is missing %q", required)
+		}
+	}
+	for _, stale := range []string{"openProfilePicker", "pick-row", "pick-name"} {
+		if strings.Contains(js, stale) {
+			t.Errorf("global profile selector still uses the removed modal picker (%q)", stale)
+		}
+	}
+	if strings.Contains(js, "function openProfileMenu") && strings.Count(js, "function openProfileMenu") != 1 {
+		t.Error("global profile selector is implemented more than once")
+	}
+}

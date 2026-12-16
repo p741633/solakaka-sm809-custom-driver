@@ -267,9 +267,13 @@ The API provides:
 The UI is a single-page, dependency-free JavaScript application in `web/`. It
 loads the initial state from `all`, polls `state` every two seconds, renders
 the **Profiles**, **Keys**, **Performance** and **Lighting** pages and opens
-the **Device** and settings dialogs from the header. The Device dialog shows a
-simplified connection state, device selection, refresh and retry; detailed
-compatibility checks are available in `--diagnostics` and the API.
+the **Device** and settings dialogs from the header. The same header contains
+the global profile selector: a dropdown listing every local profile, marking
+the active one, and switching through `profile/activate` without sending a
+device write. Because it is outside the page view it stays available on every
+page. The Device dialog shows a simplified connection state, device selection,
+refresh and retry; detailed compatibility checks are available in
+`--diagnostics` and the API.
 
 `--serve` exposes the same UI without the native window. The token must still
 be supplied. `--debug-webview` enables WebKit developer extras for
