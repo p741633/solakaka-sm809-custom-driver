@@ -15,7 +15,8 @@ sudo pacman -S --needed go gcc pkgconf gtk3 webkit2gtk-4.1
 sudo pacman -S --needed libnotify kdialog kconfig
 ```
 
-- Go 1.24 or newer is required.
+- Go 1.27 or newer is required. Install it from the Arch Linux repositories
+  as described in [build.md](build.md#requirements).
 - The tests need the same build dependencies because `go test ./...` compiles
   the desktop entry point and the cgo WebKitGTK wrapper.
 - A mouse, udev access, a display server and root are not needed for the

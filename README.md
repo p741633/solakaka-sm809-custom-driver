@@ -90,7 +90,7 @@ See [hardware support](docs/hardware/README.md) and
 
 - **OS:** Arch Linux with KDE Plasma 6 on Wayland for the primary experience.
   X11/XWayland is supported as a secondary path.
-- **Build:** Go 1.24 or newer, `gcc`, `pkgconf`, GTK 3 and WebKitGTK 4.1
+- **Build:** Go 1.27 or newer, `gcc`, `pkgconf`, GTK 3 and WebKitGTK 4.1
   development files. The build uses cgo.
 - **Runtime:** GTK 3, WebKitGTK 4.1 and glibc. `notify-send` from `libnotify`
   provides optional notifications; the Arch package currently depends on
