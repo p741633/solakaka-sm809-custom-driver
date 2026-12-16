@@ -31,7 +31,7 @@ verification.
 
 The button table was not written because its current contents cannot be read
 or backed up. The DPI, polling-rate and lighting writes are implemented from
-captures 19–93 but their reduced feature-only transaction is not present in
+captures 19–94 but their reduced feature-only transaction is not present in
 the vendor captures and has not been exercised on hardware.
 
 ## 2. Inspection record (2026-12-15)
@@ -430,9 +430,9 @@ does not rewrite it. If the cycle colours on the mouse differ from
 `red, green, blue, yellow, magenta, cyan, orange, white`, the palette was
 likely set by another tool; record it rather than assuming it is wrong.
 
-## 9. Mouse-page host settings (captures 76–92)
+## 9. Mouse-page host settings (captures 76–93)
 
-These are not firmware tests. Captures 76–92 show that changing the vendor
+These are not firmware tests. Captures 76–93 show that changing the vendor
 utility's move speed, pointer precision, scroll speed, scroll-one-page,
 double-click speed or key response rewrites the identical profile
 configuration. The application therefore implements host equivalents through
@@ -451,7 +451,7 @@ KDE/KWin where an equivalent exists and does not send a firmware value.
 5. Change the global double-click interval and apply. Confirm the
    `kdeglobals` read-back. This affects all applications.
 6. Key response (1–100 ms) has no host equivalent here and is not
-   implemented. Do not attempt to write it: captures 90–92 provide no USB field
+   implemented. Do not attempt to write it: captures 91–93 provide no USB field
    or command for it.
 7. Lift-off/distance is not implemented. No capture changes the vendor
    `Distance` setting, and the vendor `0x04` condition remains unverified.

@@ -14,22 +14,26 @@ documented in [README.md](README.md). The tests in
 | Property | Value |
 |---|---|
 | Files present | 95 |
-| Numbered range | 00–93 |
+| Numbered range | 00–94 |
+| Numbering | Unique and sequential; no gaps or duplicates |
 | Format | PCAPNG with the USBPcap link type |
-| Missing number | 79 |
-| Duplicated number | 78 (three distinct experiments) |
 | Enumeration-only file | `00-initial-config.pcapng` |
 | Action files | 94 |
-| Full vendor transactions | 96 (captures 19 and 80 contain two each) |
+| Full vendor transactions | 96 (captures 19 and 81 contain two each) |
 | Target device | `04d9:a09f`, bcdDevice `03.01` |
 | Feature-report decryption | every configuration `SET_REPORT` decrypts with `FB1570` and a valid checksum |
 | Command identifiers found | `01 02 03 08 0b 0c 0d 10 11 12 83` |
 | Absent command identifiers | `0x04`, `0x07`, `0x8b` |
 
-The button-10 capture was originally numbered 12. It is now
-`93-button10-change-fireclick-to-browsersearch.pcapng`; its content did not
-change. File 79 is absent. The three 78 files are separate experiments. The
-numbering is therefore not a strict chronological index.
+The button-10 capture was originally numbered 12. It is kept at the end of the
+sequence, now as `94-button10-change-fireclick-to-browsersearch.pcapng`; its
+content did not change. The three captures that shared number 78 are separate
+experiments. Their order follows their PCAPNG packet timestamps and recorded
+labels: speed 11 with enhance pointer precision checked, speed 11→6 with
+enhance unchecked, and speed 6 with enhance checked. They are now 78–80, and
+all later captures were shifted by one to make room. The numbering is
+therefore not a strict chronological index: the button-10 capture was recorded
+during the early button series but remains at the end of the sequence.
 
 `Packets` counts every PCAPNG packet record, including zero-length URB
 completions. It is not a count of configuration commands.
@@ -117,29 +121,29 @@ completions. It is not a count of configuration commands.
 | 76 | `76-mouse-move-speed-6-to-1[low].pcapng` | 134596 | 2088 |
 | 77 | `77-mouse-move-speed-1[low]-11[max].pcapng` | 191556 | 2978 |
 | 78 | `78-mouse-move-speed-11[max]-enhance-pointer-precision[checked].pcapng` | 112964 | 1750 |
-| 78 | `78-mouse-move-speed-11[max]-to-6-enhance-pointer-precision[unchecked].pcapng` | 142276 | 2208 |
-| 78 | `78-mouse-move-speed-6-enhance-pointer-precision[checked].pcapng` | 113732 | 1762 |
-| 80 | `80-mouse-reset-profile-and-apply.pcapng` | 152140 | 2356 |
-| 81 | `81-mouse-scroll-speed-3-to-11[max].pcapng` | 133060 | 2064 |
-| 82 | `82-mouse-scroll-speed-11[max]-1[low].pcapng` | 129220 | 2004 |
-| 83 | `83-mouse-scroll-speed-1[low]-scroll-one-page[checked].pcapng` | 118468 | 1836 |
-| 84 | `84-mouse-scroll-speed-1[low]-to-9-scroll-one-page[unchecked].pcapng` | 136132 | 2112 |
-| 85 | `85-mouse-scroll-speed-9-to-3-scroll-one-page[checked].pcapng` | 151364 | 2350 |
-| 86 | `86-mouse-scroll-speed-3-scroll-one-page[unchecked].pcapng` | 107204 | 1660 |
-| 87 | `87-mouse-double-click-speed-5-to-10[max].pcapng` | 122436 | 1898 |
-| 88 | `88-mouse-double-click-speed-10[max]-to-0[low].pcapng` | 133444 | 2070 |
-| 89 | `89-mouse-double-click-speed-0[low]-to-5.pcapng` | 107716 | 1668 |
-| 90 | `90-mouse-key-response-4ms-to-100ms[max].pcapng` | 119492 | 1852 |
-| 91 | `91-mouse-key-response-100ms[max]-1ms[low].pcapng` | 107716 | 1668 |
-| 92 | `92-mouse-key-response-1ms[low]-to-4ms.pcapng` | 107204 | 1660 |
-| 93 | `93-button10-change-fireclick-to-browsersearch.pcapng` | 7540 | 90 |
+| 79 | `79-mouse-move-speed-11[max]-to-6-enhance-pointer-precision[unchecked].pcapng` | 142276 | 2208 |
+| 80 | `80-mouse-move-speed-6-enhance-pointer-precision[checked].pcapng` | 113732 | 1762 |
+| 81 | `81-mouse-reset-profile-and-apply.pcapng` | 152140 | 2356 |
+| 82 | `82-mouse-scroll-speed-3-to-11[max].pcapng` | 133060 | 2064 |
+| 83 | `83-mouse-scroll-speed-11[max]-1[low].pcapng` | 129220 | 2004 |
+| 84 | `84-mouse-scroll-speed-1[low]-scroll-one-page[checked].pcapng` | 118468 | 1836 |
+| 85 | `85-mouse-scroll-speed-1[low]-to-9-scroll-one-page[unchecked].pcapng` | 136132 | 2112 |
+| 86 | `86-mouse-scroll-speed-9-to-3-scroll-one-page[checked].pcapng` | 151364 | 2350 |
+| 87 | `87-mouse-scroll-speed-3-scroll-one-page[unchecked].pcapng` | 107204 | 1660 |
+| 88 | `88-mouse-double-click-speed-5-to-10[max].pcapng` | 122436 | 1898 |
+| 89 | `89-mouse-double-click-speed-10[max]-to-0[low].pcapng` | 133444 | 2070 |
+| 90 | `90-mouse-double-click-speed-0[low]-to-5.pcapng` | 107716 | 1668 |
+| 91 | `91-mouse-key-response-4ms-to-100ms[max].pcapng` | 119492 | 1852 |
+| 92 | `92-mouse-key-response-100ms[max]-1ms[low].pcapng` | 107716 | 1668 |
+| 93 | `93-mouse-key-response-1ms[low]-to-4ms.pcapng` | 107204 | 1660 |
+| 94 | `94-button10-change-fireclick-to-browsersearch.pcapng` | 7540 | 90 |
 
-All action files except 19 and 80 contain one complete 15-command,
+All action files except 19 and 81 contain one complete 15-command,
 11-OUT-block vendor transaction.
 
-Capture 00 contains enumeration and descriptor traffic only. Captures 76–92
+Capture 00 contains enumeration and descriptor traffic only. Captures 76–93
 all contain the same configuration transaction as capture 76; the only
-differences are their labels and unrelated HID input traffic. Capture 93 is
+differences are their labels and unrelated HID input traffic. Capture 94 is
 the button-10 capture formerly numbered 12 and belongs to the early button
 series.
 
@@ -170,9 +174,9 @@ go test ./internal/holtek -run 'TestCapture|TestAllCapture|TestCaptures'
 The tests identify the target by its `0x83` handshake rather than a fixed USB
 address, decrypt every feature report with `FB1570`, require the captured
 15-command/11-OUT-block transaction, enforce the capture command allow-list,
-and compare captures 76–92 with the capture-76 baseline.
+and compare captures 76–93 with the capture-76 baseline.
 
-## 4. Early captures (00–18 and 93)
+## 4. Early captures (00–18 and 94)
 
 ### 4.1 Device, interface and endpoints
 
@@ -185,7 +189,7 @@ a 28-byte report descriptor. Interfaces 0 and 1 have interrupt IN endpoints
 The interface-2 report descriptor read through USBFS by this application
 matches the documented 28-byte descriptor in [README.md](README.md).
 
-The early captures (00–18 and 93) were originally filtered to USB device
+The early captures (00–18 and 94) were originally filtered to USB device
 address 11 (bus 2). The other addresses in the files are unrelated devices.
 
 ### 4.2 Capture list for the early group
@@ -210,7 +214,7 @@ address 11 (bus 2). The other addresses in the files are unrelated devices.
 | `16-button16-change-dpiminus-to-dpiplus.pcapng` | Button 16: DPI− → DPI+ |
 | `17-lighting-change-wave-to-breath.pcapng` | Lighting wave → breath |
 | `18-dpi-change-3200-to-3300.pcapng` | DPI 3200 → 3300 |
-| `93-button10-change-fireclick-to-browsersearch.pcapng` | Button 10: rapid fire → browser search (formerly capture 12) |
+| `94-button10-change-fireclick-to-browsersearch.pcapng` | Button 10: rapid fire → browser search (formerly capture 12) |
 
 Capture 00 contains only enumeration/descriptor traffic. The 19 early action
 captures each contain one complete vendor transaction.
@@ -258,7 +262,7 @@ table, DPI value, lighting value or polling value. The only read is the
 
 Capture 01 frames 65–87 write four 64-byte blocks with `0x12` indices 1–4.
 Per-button captures 04–16 change only block 1; blocks 2–4 remain
-byte-identical. Capture 93 is the button-10 edit from this series.
+byte-identical. Capture 94 is the button-10 edit from this series.
 
 Capture labels and the untouched block-3 table establish the physical-button
 mapping and the forward/back labels. The full mapping and default table are in
@@ -279,7 +283,7 @@ The per-button captures confirm these encodings:
 - `03 00 24 02` browser back (capture 10)
 - `03 00 26 02` browser stop (capture 11)
 - `03 00 27 02` browser refresh (capture 12)
-- `03 00 21 02` browser search (capture 93; formerly 12)
+- `03 00 21 02` browser search (capture 94; formerly 12)
 - `03 00 8a 01` e-mail (capture 13)
 - `03 00 e2 00` mute (capture 14)
 - `07 00 01 00` DPI+ (captures 15/16)
@@ -288,7 +292,7 @@ The per-button captures confirm these encodings:
 - `00 08 07 00` Win+D / show desktop (capture 06 original value)
 - `00 00 1f 00`, `00 00 20 00`, `00 00 22 00`, `00 00 23 00`,
   `00 00 24 00`, `00 00 25 00` keyboard usages 2, 3, 5, 6, 7, 8
-- `0a f0 02 00` one rapid-fire form (capture 93 original value)
+- `0a f0 02 00` one rapid-fire form (capture 94 original value)
 
 ### 4.5 DPI, lighting and polling evidence in the early group
 
@@ -297,7 +301,7 @@ The `0x11` table is eight bytes. Early observed values:
 - captures 01–03: `1b 26 32 4c 53 4c 8f 88`
 - captures 04–17: `1b 26 32 26 39 4c 8f 88`
 - capture 18: `1b 27 32 26 39 4c 8f 88`
-- capture 93: `1b 26 32 26 39 4c 8f 88`
+- capture 94: `1b 26 32 26 39 4c 8f 88`
 
 Capture 18 changes `0x11` byte 1 from `0x26` to `0x27` and changes the
 stage-count argument from `03` to `08`. Capture 01 is labelled 2500 → 2400 but
@@ -347,7 +351,7 @@ The early group alone did not establish:
 - whether a single-block or feature-only write preserves the other blocks;
 - configuration read-back.
 
-Captures 19–93 and the vendor application later supplied most of this
+Captures 19–94 and the vendor application later supplied most of this
 information. The remaining open questions are listed in
 [README.md](README.md).
 
@@ -364,7 +368,7 @@ The detailed command analysis is in [README.md](README.md). The groups are:
 | 59–62 | High DPI values up to 24,000 |
 | 63–64 | Profile switching with DPI changes |
 | 65–75 | YO-YO/Marbles parameters |
-| 76–78, 80–92 | Vendor Mouse-page controls; negative result (identical configuration payload) |
+| 76–93 | Vendor Mouse-page controls; negative result (identical configuration payload) |
 
 ### Capture 19 frame reference
 
@@ -392,7 +396,7 @@ Frame numbers vary with the amount of unrelated input traffic. Captures 37
 and 43 are offset by +10; capture 56 is offset by +2. The test suite identifies
 the target by its handshake and does not rely on these frame numbers.
 
-Captures 76–92 are the evidence that the vendor utility's Mouse-page controls
+Captures 76–93 are the evidence that the vendor utility's Mouse-page controls
 are host-level in the captured installation: the configuration payload is
 byte-identical to capture 76 for every action. The same group does not contain
 `0x04`, `0x07` or `0x8b`, and neither do captures 59–62.
@@ -405,12 +409,12 @@ byte-identical to capture 76 for every action. The same group does not contain
 | Cipher key `FB1570` | All action captures; known-vector and hardware probe tests |
 | Handshake and live token | Every action capture; read-only physical probe |
 | Full vendor transaction order | All 96 transactions |
-| Button-table edits only block 1 | Captures 04–16 and 93 |
+| Button-table edits only block 1 | Captures 04–16 and 94 |
 | Blocks 2–4 roles | Unknown; they are written but never edited |
 | DPI encoding | Captures 18, 19, 59–62; vendor encoder |
 | Polling mapping | Captures 22–25 |
 | Lighting modes/parameters | Captures 17, 33–58, 65–75 |
-| Mouse-page controls are host-level | Captures 76–92 |
+| Mouse-page controls are host-level | Captures 76–93 |
 | Minimal feature-only write acceptance | Not present in captures; not hardware-verified |
 | Configuration read-back | Not present in captures |
 

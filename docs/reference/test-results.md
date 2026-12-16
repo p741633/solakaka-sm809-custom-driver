@@ -7,9 +7,11 @@
 > [../hardware/verification.md](../hardware/verification.md).
 >
 > At the time of the capture pass, the button-10 capture was still numbered
-> 12. It is now `93-button10-change-fireclick-to-browsersearch.pcapng`. The
-> set still has 95 files, 94 action files and 96 transactions; only the
-> filename changed.
+> 12, three captures shared number 78, and number 79 was absent. The filenames
+> have since been corrected to a unique sequential 00–94 set: the button-10
+> capture is now `94-button10-change-fireclick-to-browsersearch.pcapng`, and
+> the three former 78 captures are now 78–80. The set still has 95 files, 94
+> action files and 96 transactions; only filenames changed.
 
 Date: 2026-12-15
 
@@ -37,8 +39,8 @@ GOCACHE="$(mktemp -d)" go test ./...
 | Test | Result | What it proves |
 |---|---|---|
 | `TestCapture00IsEnumerationOnly` | pass | Capture 00 contains the target device descriptor (`04d9:a09f`, bcdDevice `03.01`) and no configuration `SET_REPORT`. |
-| `TestAllCaptureTransactionsUseOnlyCapturedCommands` | pass | All 94 action files and 96 transactions use the captured 15-command/11-OUT-block sequence and only the captured command allow-list. Captures 19 and 80 contain exactly two transactions each. |
-| `TestCaptures76To92DoNotChangeTheConfigurationPayload` | pass | The decoded configuration transactions in all 18 files numbered 76–92 match the capture-76 transaction. The vendor Mouse-page settings do not reach the USB configuration channel. |
+| `TestAllCaptureTransactionsUseOnlyCapturedCommands` | pass | All 94 action files and 96 transactions use the captured 15-command/11-OUT-block sequence and only the captured command allow-list. Captures 19 and 81 contain exactly two transactions each. |
+| `TestCaptures76To93DoNotChangeTheConfigurationPayload` | pass | The decoded configuration transactions in all 18 files numbered 76–93 match the capture-76 transaction. The vendor Mouse-page settings do not reach the USB configuration channel. |
 | `TestUncapturedVendorCommandsAreBlocked` | pass | The command builders reject `0x04`, `0x07`, `0x8b`, `0x00`, `0x05`, `0x99`; every captured command ID remains constructible. |
 
 The existing cipher, payload, DPI, polling, lighting, button-table, profile,
@@ -48,14 +50,15 @@ tests also pass as part of `go test ./...`.
 ## Capture audit summary
 
 - 95 files present at the time, numbered 00–92; 79 absent; 12 had two files
-  (button 8 and button 10) and 78 appears three times. The button-10 file was
-  later renamed from 12 to 93.
+  (button 8 and button 10) and 78 appeared three times. These issues were
+  later corrected: the button-10 file is now 94 and the three former 78 files
+  are now 78–80, giving a unique sequential 00–94 set.
 - 00 enumeration/descriptors only; 94 action files; 96 full transactions.
 - Every configuration feature report decrypts with `FB1570` and a valid
   checksum.
 - Command IDs found: `01 02 03 08 0b 0c 0d 10 11 12 83` only.
 - `0x04`, `0x07`, `0x8b` are absent as command IDs in every file.
-- All 18 files in 76–92 have identical feature reports and OUT blocks to
+- All 18 files in 76–93 have identical feature reports and OUT blocks to
   capture 76.
 
 ## Tests not performed
