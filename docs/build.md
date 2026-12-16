@@ -8,7 +8,7 @@ are covered in [troubleshooting.md](troubleshooting.md).
 ## Requirements
 
 - Arch Linux on Linux (the command has a `linux` build constraint).
-- Go 1.24 or newer. The module declares `go 1.24` in `go.mod`.
+- Go 1.27 or newer. The module declares `go 1.27` in `go.mod`.
 - `gcc` and `pkgconf`. The application uses cgo to link to GTK 3 and
   WebKitGTK 4.1, so the C compiler and pkg-config must be present.
 - GTK 3 and WebKitGTK 4.1 development files. On Arch these are provided by the
@@ -20,6 +20,12 @@ Install the build packages:
 ```bash
 sudo pacman -S --needed go gcc pkgconf gtk3 webkit2gtk-4.1
 ```
+
+The Arch Linux `go` package tracks the latest stable Go release. Install it
+with the build packages above, or update an existing installation with a full
+system upgrade (`sudo pacman -Syu`). Verify the toolchain with `go version`;
+it must report Go 1.27 or newer. A manually downloaded Go tarball or a version
+manager is not required.
 
 Runtime and KDE integration packages (not needed to compile):
 

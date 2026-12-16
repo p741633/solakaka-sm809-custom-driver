@@ -190,3 +190,36 @@ used a writable temporary cache:
 | `git diff --check` | **pass** |
 
 No configuration write was sent to the physical mouse during this pass.
+
+## Go 1.27.5 upgrade validation (2026-12-16)
+
+The module's Go directive was upgraded from Go 1.24 to Go 1.27 and validated
+with Go `go1.27.5 linux/amd64`. No USB protocol command, HID report structure,
+packet format, device-identification rule or write sequence was changed.
+
+Environment: Arch Linux, Linux x86_64, Go `go1.27.5`, GCC 16.2.1, GTK 3.24.52,
+WebKitGTK 4.1 (2.54.5). The default Go module cache was read-only, so the
+toolchain and build cache were placed in writable checkout-local directories.
+
+| Command / check | Result |
+|---|---|
+| `go mod tidy` | **pass** — no changes after the `go 1.27` directive update |
+| `go mod verify` | **pass** — all modules verified; the only requirement is the local `third_party/webview_go` replacement |
+| `gofmt -l cmd internal web` | **pass** — no files reported |
+| `go vet ./...` | **pass** |
+| `go test ./...` | **pass** — all packages |
+| `go test -race ./...` | **pass** — all packages |
+| `go build ./...` | **pass** |
+| `go build -o solakaka-sm809 ./cmd/solakaka-sm809` | **pass** |
+| `./packaging/build-package.sh` | **pass** — built `solakaka-sm809-0.1.0-1-x86_64.pkg.tar.zst` after creating the documentation directory before installing it |
+| `./solakaka-sm809 --version` and `--help` | **pass** |
+| `./solakaka-sm809 --mock --serve` | **pass** — loopback UI returned HTTP 200 with the embedded page and shut down cleanly on SIGTERM |
+| `./solakaka-sm809 --mock` (native window) | **pass** — the GTK/WebKitGTK window ran until the test timeout without startup errors; no interactive UI assertion was made |
+| `./solakaka-sm809 --diagnostics` (attached mouse v5/dev 11) | **pass (read-only)** — target detected as `5-4|04d9:a09f|0301`; the interface-2 28-byte report descriptor was read and compatibility was `verified`; the udev rule was installed |
+| `./solakaka-sm809 --probe-handshake` | **pass (read-only)** — `key-confirmed`, cipher key `FB1570`, token `020ff2000000`; no `0x03` echo or configuration block was sent |
+| `./solakaka-sm809 --read-feature` | **pass (read-only)** — GET_REPORT completed and was reported as `unverified` with an invalid checksum, as expected |
+
+The executable is dynamically linked to the system GTK 3 and WebKitGTK 4.1
+libraries. Physical firmware writes (button table, DPI, polling rate and
+lighting) and their observable effects were not tested in this pass; only the
+read-only checks above were performed on the attached mouse.

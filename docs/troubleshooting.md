@@ -51,9 +51,9 @@ CGO_ENABLED=1 go build -o solakaka-sm809 ./cmd/solakaka-sm809
 
 ### Go is too old
 
-`go.mod` requires Go 1.24 or newer. Check `go version` and update the `go`
-package if necessary. Run the build from the repository root, where
-`go.mod` is located.
+`go.mod` requires Go 1.27 or newer. Check `go version`; on Arch Linux update
+the `go` package as described in [build.md](build.md#requirements). Run the
+build from the repository root, where `go.mod` is located.
 
 ### The Go build cache is read-only
 
